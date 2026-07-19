@@ -1,0 +1,294 @@
+package com.vermenia.dimensionalvault.menu;
+
+import com.vermenia.dimensionalvault.item.StorageRingItem;
+import com.vermenia.dimensionalvault.registry.ModDataComponents;
+import com.vermenia.dimensionalvault.registry.ModMenus;
+import com.vermenia.dimensionalvault.storage.RingData;
+import com.vermenia.dimensionalvault.storage.RingOperations;
+import com.vermenia.dimensionalvault.storage.StorageVault;
+import com.vermenia.dimensionalvault.storage.StorageSearch;
+import com.vermenia.dimensionalvault.storage.VaultSavedData;
+import com.vermenia.dimensionalvault.storage.VaultAccess;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+
+public final class StorageRingMenu extends AbstractContainerMenu {
+    public static final int COLUMN_COUNT = 9;
+    public static final int ROW_COUNT = 5;
+    public static final int VAULT_SLOT_COUNT = COLUMN_COUNT * ROW_COUNT;
+    public static final int BUTTON_PREVIOUS = 0;
+    public static final int BUTTON_NEXT = 1;
+    public static final int BUTTON_ACCESS = 2;
+    public static final String DISPLAY_AMOUNT_KEY = "dimensionalvault_display_amount";
+
+    private final SimpleContainer display = new SimpleContainer(VAULT_SLOT_COUNT);
+    private final Inventory playerInventory;
+    private final UUID storageId;
+    private final boolean openedWithMaster;
+    private final DataSlot page = DataSlot.standalone();
+    private final DataSlot pageCount = DataSlot.standalone();
+    private final DataSlot accessMode = DataSlot.standalone();
+    private final DataSlot canManage = DataSlot.standalone();
+    private List<StorageVault.StoredEntry> visibleEntries = List.of();
+    private String searchQuery = "";
+    private long lastSearchTick = Long.MIN_VALUE;
+
+    public StorageRingMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {
+        this(containerId, inventory, buffer.readUUID(), buffer.readBoolean());
+    }
+
+    public StorageRingMenu(int containerId, Inventory inventory, UUID storageId, boolean openedWithMaster) {
+        super(ModMenus.STORAGE_RING.get(), containerId);
+        this.playerInventory = inventory;
+        this.storageId = storageId;
+        this.openedWithMaster = openedWithMaster;
+        pageCount.set(1);
+        addVaultSlots();
+        addPlayerSlots();
+        addDataSlot(page);
+        addDataSlot(pageCount);
+        addDataSlot(accessMode);
+        addDataSlot(canManage);
+        if (inventory.player instanceof ServerPlayer) {
+            reloadPage();
+        }
+    }
+
+    public int page() {
+        return page.get();
+    }
+
+    public int pageCount() {
+        return pageCount.get();
+    }
+
+    public VaultAccess.AccessMode accessMode() {
+        return VaultAccess.AccessMode.fromId(accessMode.get());
+    }
+
+    public boolean canManage() {
+        return canManage.get() != 0;
+    }
+
+    public void setSearchQuery(String query, ServerPlayer player) {
+        if (!stillValid(player)) {
+            return;
+        }
+        long currentTick = player.level().getGameTime();
+        if (lastSearchTick != Long.MIN_VALUE && currentTick - lastSearchTick < 2L) {
+            return;
+        }
+        String normalized = StorageSearch.normalize(query);
+        if (normalized.equals(searchQuery)) {
+            return;
+        }
+        lastSearchTick = currentTick;
+        searchQuery = normalized;
+        page.set(0);
+        reloadPage();
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            return hasLinkedRing(player, null, false);
+        }
+        VaultSavedData savedData = VaultSavedData.get(serverPlayer.serverLevel(), storageId);
+        boolean administrator = serverPlayer.hasPermissions(2);
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            RingData data = player.getInventory().getItem(slot).get(ModDataComponents.RING_DATA.get());
+            if (data != null
+                    && data.storageId().equals(storageId)
+                    && RingOperations.canAccess(data, savedData, serverPlayer.getUUID(), administrator)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int buttonId) {
+        if (!(player instanceof ServerPlayer)) {
+            return buttonId == BUTTON_PREVIOUS || buttonId == BUTTON_NEXT || buttonId == BUTTON_ACCESS;
+        }
+        ServerPlayer serverPlayer = (ServerPlayer) player;
+        if (!stillValid(serverPlayer)) {
+            return false;
+        }
+        if (buttonId == BUTTON_PREVIOUS && page.get() > 0) {
+            page.set(page.get() - 1);
+            reloadPage();
+            return true;
+        }
+        if (buttonId == BUTTON_NEXT && page.get() + 1 < pageCount.get()) {
+            page.set(page.get() + 1);
+            reloadPage();
+            return true;
+        }
+        if (buttonId == BUTTON_ACCESS) {
+            VaultSavedData savedData = VaultSavedData.get(serverPlayer.serverLevel(), storageId);
+            if (openedWithMaster
+                    && hasLinkedRing(serverPlayer, savedData, true)
+                    && savedData.toggleAccessMode(serverPlayer.getUUID(), serverPlayer.hasPermissions(2))) {
+                updateAccessData(savedData, serverPlayer);
+                broadcastChanges();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void clicked(int slotId, int button, ClickType clickType, Player player) {
+        if (player instanceof ServerPlayer && !stillValid(player)) {
+            return;
+        }
+        if (slotId >= 0 && slotId < VAULT_SLOT_COUNT && player instanceof ServerPlayer serverPlayer) {
+            withdrawVisible(serverPlayer, slotId, button == 1 ? 1 : Integer.MAX_VALUE);
+            return;
+        }
+        super.clicked(slotId, button, clickType, player);
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int slotId) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            return ItemStack.EMPTY;
+        }
+        if (!stillValid(serverPlayer)) {
+            return ItemStack.EMPTY;
+        }
+        if (slotId < VAULT_SLOT_COUNT) {
+            return withdrawVisible(serverPlayer, slotId, Integer.MAX_VALUE);
+        }
+
+        Slot slot = slots.get(slotId);
+        ItemStack source = slot.getItem();
+        if (!RingOperations.canStore(source, ItemStack.EMPTY)) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack original = source.copy();
+        VaultSavedData savedData = VaultSavedData.get(serverPlayer.serverLevel(), storageId);
+        long inserted = savedData.insert(source);
+        source.shrink((int) inserted);
+        slot.setChanged();
+        RingOperations.syncStats(player, storageId, savedData.vault().stats());
+        reloadPage();
+        return inserted > 0L ? original : ItemStack.EMPTY;
+    }
+
+    private ItemStack withdrawVisible(ServerPlayer player, int visibleSlot, int requestedAmount) {
+        if (visibleSlot >= visibleEntries.size()) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack prototype = visibleEntries.get(visibleSlot).prototype();
+        VaultSavedData savedData = VaultSavedData.get(player.serverLevel(), storageId);
+        long amount = Math.min(requestedAmount, prototype.getMaxStackSize());
+        ItemStack extracted = savedData.extract(prototype, amount);
+        if (extracted.isEmpty()) {
+            reloadPage();
+            return ItemStack.EMPTY;
+        }
+        ItemStack result = extracted.copy();
+        player.getInventory().add(extracted);
+        if (!extracted.isEmpty()) {
+            savedData.insert(extracted);
+        }
+        RingOperations.syncStats(player, storageId, savedData.vault().stats());
+        reloadPage();
+        return result;
+    }
+
+    private void reloadPage() {
+        ServerPlayer player = (ServerPlayer) playerInventory.player;
+        VaultSavedData savedData = VaultSavedData.get(player.serverLevel(), storageId);
+        updateAccessData(savedData, player);
+        StorageVault vault = savedData.vault();
+        StorageVault.SearchPage results = vault.search(
+                page.get(),
+                VAULT_SLOT_COUNT,
+                searchQuery
+        );
+        int pages = results.pageCount();
+        pageCount.set(pages);
+        if (page.get() >= pages) {
+            page.set(pages - 1);
+            results = vault.search(page.get(), VAULT_SLOT_COUNT, searchQuery);
+        }
+        visibleEntries = results.entries();
+        display.clearContent();
+        for (int slot = 0; slot < visibleEntries.size(); slot++) {
+            StorageVault.StoredEntry entry = visibleEntries.get(slot);
+            ItemStack view = entry.prototype().copyWithCount(1);
+            CustomData.update(
+                    DataComponents.CUSTOM_DATA,
+                    view,
+                    tag -> tag.putLong(DISPLAY_AMOUNT_KEY, entry.amount())
+            );
+            view.set(DataComponents.CUSTOM_NAME, Component.empty()
+                    .append(entry.prototype().getHoverName())
+                    .append(Component.literal(" × " + entry.amount())));
+            display.setItem(slot, view);
+        }
+        broadcastChanges();
+    }
+
+    private void updateAccessData(VaultSavedData savedData, ServerPlayer player) {
+        accessMode.set(savedData.access().mode().id());
+        canManage.set(openedWithMaster
+                && hasLinkedRing(player, savedData, true)
+                && savedData.canManage(player.getUUID(), player.hasPermissions(2)) ? 1 : 0);
+    }
+
+    private boolean hasLinkedRing(Player player, VaultSavedData savedData, boolean masterOnly) {
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            RingData data = player.getInventory().getItem(slot).get(ModDataComponents.RING_DATA.get());
+            if (data == null || !data.storageId().equals(storageId) || masterOnly && !data.master()) {
+                continue;
+            }
+            if (savedData == null
+                    || RingOperations.canAccess(data, savedData, player.getUUID(), player.hasPermissions(2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void addVaultSlots() {
+        for (int row = 0; row < ROW_COUNT; row++) {
+            for (int column = 0; column < COLUMN_COUNT; column++) {
+                int slot = column + row * COLUMN_COUNT;
+                addSlot(new Slot(display, slot, 16 + column * 18, 18 + row * 18) {
+                    @Override
+                    public boolean mayPlace(ItemStack stack) {
+                        return false;
+                    }
+                });
+            }
+        }
+    }
+
+    private void addPlayerSlots() {
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 9; column++) {
+                addSlot(new Slot(playerInventory, column + row * 9 + 9, 16 + column * 18, 134 + row * 18));
+            }
+        }
+        for (int column = 0; column < 9; column++) {
+            addSlot(new Slot(playerInventory, column, 16 + column * 18, 192));
+        }
+    }
+}
