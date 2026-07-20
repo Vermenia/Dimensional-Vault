@@ -1,7 +1,10 @@
 package com.vermenia.dimensionalvault.storage;
 
+import com.vermenia.dimensionalvault.DimensionalVault;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -12,7 +15,8 @@ import net.minecraft.world.item.TooltipFlag;
 
 public final class StorageSearch {
     public static final int MAX_QUERY_LENGTH = 50;
-    public static final int MAX_CLIENT_MATCH_BYTES = 65_536;
+    public static final int MAX_CLIENT_MATCH_BYTES = 16_384;
+    private static final Set<Item> FAILED_TOOLTIP_ITEMS = ConcurrentHashMap.newKeySet();
 
     private StorageSearch() {
     }
@@ -58,8 +62,19 @@ public final class StorageSearch {
 
     private static String searchableText(ItemStack stack, Item.TooltipContext tooltipContext, Player player) {
         StringBuilder text = new StringBuilder(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        for (Component line : stack.getTooltipLines(tooltipContext, player, TooltipFlag.NORMAL)) {
-            text.append(' ').append(line.getString());
+        text.append(' ').append(stack.getHoverName().getString());
+        try {
+            for (Component line : stack.getTooltipLines(tooltipContext, player, TooltipFlag.NORMAL)) {
+                text.append(' ').append(line.getString());
+            }
+        } catch (RuntimeException exception) {
+            if (FAILED_TOOLTIP_ITEMS.add(stack.getItem())) {
+                DimensionalVault.LOGGER.warn(
+                        "Could not index server tooltip for {}; search will use its identifier and name",
+                        BuiltInRegistries.ITEM.getKey(stack.getItem()),
+                        exception
+                );
+            }
         }
         return text.toString().toLowerCase(Locale.ROOT);
     }

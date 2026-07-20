@@ -1,10 +1,12 @@
 package com.vermenia.dimensionalvault.gametest;
 
 import com.vermenia.dimensionalvault.DimensionalVault;
+import com.vermenia.dimensionalvault.network.SearchQueryPayload;
 import com.vermenia.dimensionalvault.registry.ModDataComponents;
 import com.vermenia.dimensionalvault.registry.ModItems;
 import com.vermenia.dimensionalvault.storage.RingData;
 import com.vermenia.dimensionalvault.storage.StorageVault;
+import com.vermenia.dimensionalvault.storage.StorageSearch;
 import com.vermenia.dimensionalvault.storage.VaultAccess;
 import com.vermenia.dimensionalvault.storage.VaultSavedData;
 import java.util.List;
@@ -70,6 +72,22 @@ public final class StorageRingGameTests {
 
         helper.assertTrue(savedData.setAccessMode(owner, false, VaultAccess.AccessMode.PUBLIC), "owner should set public access");
         helper.assertTrue(savedData.canAccess(guest, false), "guest should access a public vault");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void searchPayloadBoundsClientMatchesAndNormalizesQuery(GameTestHelper helper) {
+        SearchQueryPayload payload = new SearchQueryPayload(
+                7,
+                "  MIXED Case  ",
+                new byte[StorageSearch.MAX_CLIENT_MATCH_BYTES + 32]
+        );
+        helper.assertValueEqual(payload.query(), "mixed case", "normalized search payload query");
+        helper.assertValueEqual(
+                payload.clientMatches().length,
+                StorageSearch.MAX_CLIENT_MATCH_BYTES,
+                "bounded search payload bitmap"
+        );
         helper.succeed();
     }
 

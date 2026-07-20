@@ -59,12 +59,17 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
 
     @Override
     protected void containerTick() {
+        ClientTooltipSearch.tickIndex();
         if (searchDelay > 0 && --searchDelay == 0) {
-            PacketDistributor.sendToServer(new SearchQueryPayload(
-                    menu.containerId,
-                    pendingQuery,
-                    ClientTooltipSearch.findMatchingItemIds(pendingQuery)
-            ));
+            if (StorageSearch.normalize(pendingQuery).isEmpty() || ClientTooltipSearch.isIndexReady()) {
+                PacketDistributor.sendToServer(new SearchQueryPayload(
+                        menu.containerId,
+                        pendingQuery,
+                        ClientTooltipSearch.findMatchingItemIds(pendingQuery)
+                ));
+            } else {
+                searchDelay = 1;
+            }
         }
         previousButton.active = menu.page() > 0;
         nextButton.active = menu.page() + 1 < menu.pageCount();

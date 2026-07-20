@@ -9,6 +9,7 @@ import com.vermenia.dimensionalvault.storage.StorageVault;
 import com.vermenia.dimensionalvault.storage.StorageSearch;
 import com.vermenia.dimensionalvault.storage.VaultSavedData;
 import com.vermenia.dimensionalvault.storage.VaultAccess;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
 public final class StorageRingMenu extends AbstractContainerMenu {
+    private static final long MIN_SEARCH_INTERVAL_TICKS = 4L;
     public static final int COLUMN_COUNT = 9;
     public static final int ROW_COUNT = 5;
     public static final int VAULT_SLOT_COUNT = COLUMN_COUNT * ROW_COUNT;
@@ -92,11 +94,15 @@ public final class StorageRingMenu extends AbstractContainerMenu {
             return;
         }
         long currentTick = player.level().getGameTime();
-        if (lastSearchTick != Long.MIN_VALUE && currentTick - lastSearchTick < 2L) {
+        if (lastSearchTick != Long.MIN_VALUE && currentTick - lastSearchTick < MIN_SEARCH_INTERVAL_TICKS) {
             return;
         }
         String normalized = StorageSearch.normalize(query);
-        BitSet decodedClientMatches = BitSet.valueOf(encodedClientMatches);
+        int expectedMatchBytes = (BuiltInRegistries.ITEM.size() + Byte.SIZE - 1) / Byte.SIZE;
+        byte[] boundedClientMatches = encodedClientMatches.length <= expectedMatchBytes
+                ? encodedClientMatches
+                : Arrays.copyOf(encodedClientMatches, expectedMatchBytes);
+        BitSet decodedClientMatches = BitSet.valueOf(boundedClientMatches);
         if (normalized.equals(searchQuery) && decodedClientMatches.equals(clientMatches)) {
             return;
         }
@@ -257,8 +263,8 @@ public final class StorageRingMenu extends AbstractContainerMenu {
                 Item.TooltipContext.of(player.level()),
                 player
         );
-        return vault.search(requestedPage, VAULT_SLOT_COUNT, stack -> serverPredicate.test(stack)
-                || clientMatches.get(BuiltInRegistries.ITEM.getId(stack.getItem())));
+        return vault.search(requestedPage, VAULT_SLOT_COUNT, stack ->
+                clientMatches.get(BuiltInRegistries.ITEM.getId(stack.getItem())) || serverPredicate.test(stack));
     }
 
     private void updateAccessData(VaultSavedData savedData, ServerPlayer player) {
