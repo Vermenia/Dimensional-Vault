@@ -9,7 +9,7 @@ Dimensional Vault is a NeoForge 1.21.1 mod centered on a persistent, high-capaci
 - Craft a Storage Ring from obsidian, nether stars, and an Eye of Ender.
 - Sneak and right-click to deposit eligible items from the main inventory.
 - Right-click normally to open a five-row, paginated storage browser.
-- Search by item identifier or display name; queries are debounced client-side, bounded to 50 characters, validated against the active menu, and filtered server-side.
+- Search by item identifier, display name, or tooltip description; queries are debounced client-side, bounded to 50 characters, validated against the active menu, and filtered server-side.
 - Left-click a stored variant to withdraw one stack; right-click it to withdraw one item.
 - Shift-click inventory stacks while the browser is open to deposit them directly.
 - NeoForge item automation sees one virtual port: insertion accepts any eligible variant and extraction returns the oldest stored variant first.

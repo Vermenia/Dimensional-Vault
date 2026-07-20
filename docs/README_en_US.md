@@ -40,7 +40,7 @@ A new ring receives its vault UUID only when it is used for the first time. It t
 - Left-click a stored entry: withdraw up to one full stack.
 - Right-click a stored entry: withdraw one item.
 - Shift-click an item in the player inventory: deposit it directly.
-- Search box: filter by item display name or item identifier.
+- Search box: filter by item display name, item identifier, or tooltip description.
 
 Storage Rings and other items that are forbidden inside container items cannot be inserted, preventing recursive storage.
 

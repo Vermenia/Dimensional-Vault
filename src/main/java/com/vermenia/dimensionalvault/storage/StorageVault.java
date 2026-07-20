@@ -3,6 +3,7 @@ package com.vermenia.dimensionalvault.storage;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.BiConsumer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -72,9 +73,19 @@ public final class StorageVault {
     }
 
     public SearchPage search(int page, int pageSize, String query) {
+        return search(page, pageSize, query, Item.TooltipContext.EMPTY, null);
+    }
+
+    public SearchPage search(
+            int page,
+            int pageSize,
+            String query,
+            Item.TooltipContext tooltipContext,
+            Player player
+    ) {
         String normalized = StorageSearch.normalize(query);
         if (!normalized.isEmpty()) {
-            return search(page, pageSize, StorageSearch.predicate(normalized));
+            return search(page, pageSize, StorageSearch.predicate(normalized, tooltipContext, player));
         }
         return new SearchPage(page(page, pageSize), variants.pageCount(pageSize), variants.variantCount());
     }

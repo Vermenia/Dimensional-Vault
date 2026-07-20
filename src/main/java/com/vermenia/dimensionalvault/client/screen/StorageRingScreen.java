@@ -1,5 +1,6 @@
 package com.vermenia.dimensionalvault.client.screen;
 
+import com.vermenia.dimensionalvault.client.search.ClientTooltipSearch;
 import com.vermenia.dimensionalvault.menu.StorageRingMenu;
 import com.vermenia.dimensionalvault.network.SearchQueryPayload;
 import com.vermenia.dimensionalvault.storage.StorageSearch;
@@ -59,7 +60,11 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
     @Override
     protected void containerTick() {
         if (searchDelay > 0 && --searchDelay == 0) {
-            PacketDistributor.sendToServer(new SearchQueryPayload(menu.containerId, pendingQuery));
+            PacketDistributor.sendToServer(new SearchQueryPayload(
+                    menu.containerId,
+                    pendingQuery,
+                    ClientTooltipSearch.findMatchingItemIds(pendingQuery)
+            ));
         }
         previousButton.active = menu.page() > 0;
         nextButton.active = menu.page() + 1 < menu.pageCount();
@@ -112,6 +117,8 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
     }
 
     private void renderStoredAmounts(GuiGraphics graphics) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 400.0F);
         for (int index = 0; index < StorageRingMenu.VAULT_SLOT_COUNT; index++) {
             ItemStack stack = menu.slots.get(index).getItem();
             CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -126,6 +133,7 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
             int y = topPos + menu.slots.get(index).y;
             graphics.renderItemDecorations(font, stack, x, y, compactAmount(amount));
         }
+        graphics.pose().popPose();
     }
 
     private static String compactAmount(long amount) {

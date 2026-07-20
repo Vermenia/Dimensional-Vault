@@ -4,10 +4,15 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 
 public final class StorageSearch {
     public static final int MAX_QUERY_LENGTH = 50;
+    public static final int MAX_CLIENT_MATCH_BYTES = 65_536;
 
     private StorageSearch() {
     }
@@ -20,22 +25,42 @@ public final class StorageSearch {
     }
 
     public static Predicate<ItemStack> predicate(String query) {
+        return predicate(query, Item.TooltipContext.EMPTY, null);
+    }
+
+    public static Predicate<ItemStack> predicate(
+            String query,
+            Item.TooltipContext tooltipContext,
+            Player player
+    ) {
         String normalized = normalize(query);
         if (normalized.isEmpty()) {
             return ignored -> true;
         }
-        String[] tokens = Arrays.stream(normalized.split("\\s+"))
+        String[] tokens = tokens(normalized);
+        return stack -> containsAllTokens(searchableText(stack, tooltipContext, player), tokens);
+    }
+
+    public static String[] tokens(String query) {
+        return Arrays.stream(normalize(query).split("\\s+"))
                 .filter(token -> !token.isEmpty())
                 .toArray(String[]::new);
-        return stack -> {
-            String haystack = (BuiltInRegistries.ITEM.getKey(stack.getItem()) + " " + stack.getHoverName().getString())
-                    .toLowerCase(Locale.ROOT);
-            for (String token : tokens) {
-                if (!haystack.contains(token)) {
-                    return false;
-                }
+    }
+
+    public static boolean containsAllTokens(String searchableText, String[] tokens) {
+        for (String token : tokens) {
+            if (!searchableText.contains(token)) {
+                return false;
             }
-            return true;
-        };
+        }
+        return true;
+    }
+
+    private static String searchableText(ItemStack stack, Item.TooltipContext tooltipContext, Player player) {
+        StringBuilder text = new StringBuilder(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        for (Component line : stack.getTooltipLines(tooltipContext, player, TooltipFlag.NORMAL)) {
+            text.append(' ').append(line.getString());
+        }
+        return text.toString().toLowerCase(Locale.ROOT);
     }
 }

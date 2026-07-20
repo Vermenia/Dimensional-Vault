@@ -7,14 +7,17 @@ import com.vermenia.dimensionalvault.storage.RingData;
 import com.vermenia.dimensionalvault.storage.StorageVault;
 import com.vermenia.dimensionalvault.storage.VaultAccess;
 import com.vermenia.dimensionalvault.storage.VaultSavedData;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemLore;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -41,6 +44,7 @@ public final class StorageRingGameTests {
 
         ItemStack namedDiamond = new ItemStack(Items.DIAMOND, 3);
         namedDiamond.set(DataComponents.CUSTOM_NAME, Component.literal("Test Gem"));
+        namedDiamond.set(DataComponents.LORE, new ItemLore(List.of(Component.literal("Forged beyond the stars"))));
         helper.assertValueEqual(savedData.insert(new ItemStack(Items.STONE, 64)), 64L, "stone insertion");
         helper.assertValueEqual(savedData.insert(namedDiamond), 3L, "component variant insertion");
         helper.assertTrue(savedData.canAccess(owner, false), "owner should access a private vault");
@@ -49,6 +53,15 @@ public final class StorageRingGameTests {
         StorageVault.SearchPage search = savedData.vault().search(0, 45, "test gem");
         helper.assertValueEqual(search.matchCount(), 1, "search match count");
         helper.assertTrue(search.entries().getFirst().prototype().getHoverName().getString().equals("Test Gem"), "search variant");
+
+        StorageVault.SearchPage descriptionSearch = savedData.vault().search(
+                0,
+                45,
+                "beyond stars",
+                Item.TooltipContext.of(helper.getLevel()),
+                null
+        );
+        helper.assertValueEqual(descriptionSearch.matchCount(), 1, "description search match count");
 
         ItemStack extracted = savedData.extract(namedDiamond, 2L);
         helper.assertValueEqual(extracted.getCount(), 2, "exact extraction count");

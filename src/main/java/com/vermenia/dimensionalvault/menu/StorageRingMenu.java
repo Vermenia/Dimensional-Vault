@@ -9,8 +9,10 @@ import com.vermenia.dimensionalvault.storage.StorageVault;
 import com.vermenia.dimensionalvault.storage.StorageSearch;
 import com.vermenia.dimensionalvault.storage.VaultSavedData;
 import com.vermenia.dimensionalvault.storage.VaultAccess;
+import java.util.BitSet;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -22,6 +24,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
@@ -44,6 +47,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     private final DataSlot canManage = DataSlot.standalone();
     private List<StorageVault.StoredEntry> visibleEntries = List.of();
     private String searchQuery = "";
+    private BitSet clientMatches = new BitSet();
     private long lastSearchTick = Long.MIN_VALUE;
 
     public StorageRingMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {
@@ -83,7 +87,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
         return canManage.get() != 0;
     }
 
-    public void setSearchQuery(String query, ServerPlayer player) {
+    public void setSearchQuery(String query, byte[] encodedClientMatches, ServerPlayer player) {
         if (!stillValid(player)) {
             return;
         }
@@ -92,11 +96,13 @@ public final class StorageRingMenu extends AbstractContainerMenu {
             return;
         }
         String normalized = StorageSearch.normalize(query);
-        if (normalized.equals(searchQuery)) {
+        BitSet decodedClientMatches = BitSet.valueOf(encodedClientMatches);
+        if (normalized.equals(searchQuery) && decodedClientMatches.equals(clientMatches)) {
             return;
         }
         lastSearchTick = currentTick;
         searchQuery = normalized;
+        clientMatches = decodedClientMatches;
         page.set(0);
         reloadPage();
     }
@@ -217,16 +223,12 @@ public final class StorageRingMenu extends AbstractContainerMenu {
         VaultSavedData savedData = VaultSavedData.get(player.serverLevel(), storageId);
         updateAccessData(savedData, player);
         StorageVault vault = savedData.vault();
-        StorageVault.SearchPage results = vault.search(
-                page.get(),
-                VAULT_SLOT_COUNT,
-                searchQuery
-        );
+        StorageVault.SearchPage results = search(vault, player, page.get());
         int pages = results.pageCount();
         pageCount.set(pages);
         if (page.get() >= pages) {
             page.set(pages - 1);
-            results = vault.search(page.get(), VAULT_SLOT_COUNT, searchQuery);
+            results = search(vault, player, page.get());
         }
         visibleEntries = results.entries();
         display.clearContent();
@@ -244,6 +246,19 @@ public final class StorageRingMenu extends AbstractContainerMenu {
             display.setItem(slot, view);
         }
         broadcastChanges();
+    }
+
+    private StorageVault.SearchPage search(StorageVault vault, ServerPlayer player, int requestedPage) {
+        if (searchQuery.isEmpty()) {
+            return vault.search(requestedPage, VAULT_SLOT_COUNT, searchQuery);
+        }
+        var serverPredicate = StorageSearch.predicate(
+                searchQuery,
+                Item.TooltipContext.of(player.level()),
+                player
+        );
+        return vault.search(requestedPage, VAULT_SLOT_COUNT, stack -> serverPredicate.test(stack)
+                || clientMatches.get(BuiltInRegistries.ITEM.getId(stack.getItem())));
     }
 
     private void updateAccessData(VaultSavedData savedData, ServerPlayer player) {

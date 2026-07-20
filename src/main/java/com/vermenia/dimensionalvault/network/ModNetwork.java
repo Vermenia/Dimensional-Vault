@@ -6,7 +6,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public final class ModNetwork {
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
 
     private ModNetwork() {
     }
@@ -23,7 +23,7 @@ public final class ModNetwork {
         if (context.player() instanceof ServerPlayer player
                 && player.containerMenu.containerId == payload.containerId()
                 && player.containerMenu instanceof StorageRingMenu menu) {
-            menu.setSearchQuery(payload.query(), player);
+            menu.setSearchQuery(payload.query(), payload.clientMatches(), player);
         }
     }
 }
