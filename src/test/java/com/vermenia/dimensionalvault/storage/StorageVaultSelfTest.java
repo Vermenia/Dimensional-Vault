@@ -14,6 +14,7 @@ public final class StorageVaultSelfTest {
         separatesVariantsWithinOneKey();
         extractsExactVariantAndAmount();
         paginatesInStableInsertionOrder();
+        paginatesDeepAfterHeavyRemoval();
         filtersWithoutCopyingUnmatchedVariants();
         preservesOldestVariantExtractionOrder();
         supportsCountsBeyondIntegerRange();
@@ -63,6 +64,27 @@ public final class StorageVaultSelfTest {
         require(store.pageCount(2) == 2, "page count must round up");
         require(store.page(0, 2).get(0).variant().item().equals("stone"), "first page must preserve insertion order");
         require(store.page(1, 2).get(0).variant().item().equals("gravel"), "second page must start at the correct offset");
+    }
+
+    private static void paginatesDeepAfterHeavyRemoval() {
+        OrderedVariantStore<Variant, String> store = createStore();
+        int variantCount = 20_000;
+        for (int index = 0; index < variantCount; index++) {
+            store.insert(new Variant("item_" + index, "default"), 1L);
+        }
+        for (int index = 0; index < 15_000; index++) {
+            store.extract(new Variant("item_" + index, "default"), 1L);
+        }
+
+        int pageSize = 37;
+        int page = 100;
+        var deepPage = store.page(page, pageSize);
+        require(deepPage.size() == pageSize, "deep pages must remain full after heavy removal");
+        require(
+                deepPage.getFirst().variant().item().equals("item_" + (15_000 + page * pageSize)),
+                "deep pages must select the correct active insertion rank"
+        );
+        require(store.verifyIntegrity().valid(), "deep-page rank index must remain internally consistent");
     }
 
     private static void supportsCountsBeyondIntegerRange() {

@@ -26,7 +26,7 @@ Dimensional Vault is a NeoForge 1.21.1 mod centered on a persistent, high-capaci
 - `StorageVault` uses item-identity and component-hash indexes, then performs exact component comparison only inside collision buckets. Counts use signed 64-bit integers with an exact total capacity of `9,223,372,036,854,775,807` items per vault.
 - The browser uses vanilla menu synchronization and sends only the current 45 visible variants instead of synchronizing the entire vault.
 - Localized client tooltips are indexed incrementally with a per-tick time budget. Matching item types are sent as a bounded bitmap, while component-specific tooltip matching remains authoritative on the server.
-- Normal browsing skips directly to the requested ordered page without scanning later variants. Search performs one allocation-bounded index scan that counts matches and copies only the requested page.
+- Normal browsing uses a dynamic active-rank index to select any requested ordered page without scanning earlier variants; exhausted entries are compacted lazily. Search performs one allocation-bounded scan that counts matches and copies only the requested page.
 - Storage Rings and other container-forbidden items cannot be inserted, preventing recursive storage.
 - The automation adapter is stateless, resolves world data only on the logical server thread, rejects off-thread mutation conservatively, supports simulation without side effects, and never embeds vault contents in capability instances.
 - Ownership and access mode live in the authoritative vault data file rather than individual ring copies. Automation is explicitly authorized by physical possession of a linked ring.

@@ -1,12 +1,11 @@
 package com.vermenia.dimensionalvault.storage;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Iterator;
 import java.util.function.BiPredicate;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -15,8 +14,10 @@ import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
 
 public final class OrderedVariantStore<T, K> {
+    private static final int ORDER_COMPACTION_MINIMUM = 1_024;
     private final Map<K, Map<Integer, List<Entry<T>>>> entriesByKey;
-    private final LinkedHashSet<Entry<T>> orderedEntries = new LinkedHashSet<>();
+    private final List<Entry<T>> orderedEntries = new ArrayList<>();
+    private final ActiveRankIndex activeRanks = new ActiveRankIndex();
     private final Function<T, K> keyExtractor;
     private final ToIntFunction<T> variantHasher;
     private final BiPredicate<T, T> matcher;
@@ -53,9 +54,10 @@ public final class OrderedVariantStore<T, K> {
         long accepted;
         if (entry == null) {
             accepted = Math.min(requestedAmount, totalCapacity);
-            entry = new Entry<>(copier.apply(variant), accepted);
+            entry = new Entry<>(copier.apply(variant), accepted, orderedEntries.size());
             bucket.add(entry);
             orderedEntries.add(entry);
+            activeRanks.append();
         } else {
             accepted = Math.min(Math.min(requestedAmount, Long.MAX_VALUE - entry.amount), totalCapacity);
             entry.amount += accepted;
@@ -98,16 +100,14 @@ public final class OrderedVariantStore<T, K> {
             return List.of();
         }
         long firstResult = (long) page * pageSize;
-        if (firstResult >= orderedEntries.size()) {
+        if (firstResult >= activeRanks.total()) {
             return List.of();
         }
-        Iterator<Entry<T>> iterator = orderedEntries.iterator();
-        for (int skipped = 0; skipped < (int) firstResult; skipped++) {
-            iterator.next();
-        }
         List<StoredVariant<T>> result = new ArrayList<>(pageSize);
-        while (iterator.hasNext() && result.size() < pageSize) {
-            Entry<T> entry = iterator.next();
+        int available = (int) Math.min(pageSize, activeRanks.total() - firstResult);
+        for (int offset = 0; offset < available; offset++) {
+            int orderIndex = activeRanks.select((int) firstResult + offset);
+            Entry<T> entry = orderedEntries.get(orderIndex);
             result.add(new StoredVariant<>(copier.apply(entry.variant), entry.amount));
         }
         return List.copyOf(result);
@@ -121,7 +121,7 @@ public final class OrderedVariantStore<T, K> {
         int matchingIndex = 0;
         List<StoredVariant<T>> result = new ArrayList<>(pageSize);
         for (Entry<T> entry : orderedEntries) {
-            if (!predicate.test(entry.variant)) {
+            if (!entry.active || !predicate.test(entry.variant)) {
                 continue;
             }
             if (matchingIndex >= firstResult && result.size() < pageSize) {
@@ -133,12 +133,20 @@ public final class OrderedVariantStore<T, K> {
     }
 
     public List<StoredVariant<T>> snapshot() {
-        return page(0, orderedEntries.size());
+        List<StoredVariant<T>> result = new ArrayList<>(activeRanks.total());
+        for (Entry<T> entry : orderedEntries) {
+            if (entry.active) {
+                result.add(new StoredVariant<>(copier.apply(entry.variant), entry.amount));
+            }
+        }
+        return List.copyOf(result);
     }
 
     public void forEach(BiConsumer<T, Long> consumer) {
         for (Entry<T> entry : orderedEntries) {
-            consumer.accept(entry.variant, entry.amount);
+            if (entry.active) {
+                consumer.accept(entry.variant, entry.amount);
+            }
         }
     }
 
@@ -146,7 +154,7 @@ public final class OrderedVariantStore<T, K> {
         if (pageSize <= 0) {
             throw new IllegalArgumentException("pageSize must be positive");
         }
-        return Math.max(1, (int) ((orderedEntries.size() + (long) pageSize - 1L) / pageSize));
+        return Math.max(1, (int) ((activeRanks.total() + (long) pageSize - 1L) / pageSize));
     }
 
     public long totalAmount() {
@@ -154,13 +162,16 @@ public final class OrderedVariantStore<T, K> {
     }
 
     public int variantCount() {
-        return orderedEntries.size();
+        return activeRanks.total();
     }
 
     public IntegrityReport verifyIntegrity() {
         long calculatedTotal = 0L;
         int calculatedVariants = 0;
         for (Entry<T> entry : orderedEntries) {
+            if (!entry.active) {
+                continue;
+            }
             if (entry.amount <= 0L) {
                 return IntegrityReport.failure("non-positive entry amount", calculatedTotal, calculatedVariants);
             }
@@ -196,7 +207,10 @@ public final class OrderedVariantStore<T, K> {
                     return IntegrityReport.failure("empty variant hash bucket", calculatedTotal, calculatedVariants);
                 }
                 for (Entry<T> entry : bucket) {
-                    if (!orderedEntries.contains(entry)) {
+                    if (!entry.active
+                            || entry.orderIndex < 0
+                            || entry.orderIndex >= orderedEntries.size()
+                            || orderedEntries.get(entry.orderIndex) != entry) {
                         return IntegrityReport.failure("bucket entry missing from ordered index", calculatedTotal, calculatedVariants);
                     }
                 }
@@ -205,8 +219,11 @@ public final class OrderedVariantStore<T, K> {
         if (calculatedTotal != totalAmount) {
             return IntegrityReport.failure("cached total mismatch", calculatedTotal, calculatedVariants);
         }
-        if (calculatedVariants != orderedEntries.size()) {
+        if (calculatedVariants != activeRanks.total()) {
             return IntegrityReport.failure("cached variant count mismatch", calculatedTotal, calculatedVariants);
+        }
+        if (activeRanks.total() != activeRanks.calculatedTotal()) {
+            return IntegrityReport.failure("active rank index mismatch", calculatedTotal, calculatedVariants);
         }
         return IntegrityReport.success(calculatedTotal, calculatedVariants);
     }
@@ -227,7 +244,8 @@ public final class OrderedVariantStore<T, K> {
             List<Entry<T>> bucket,
             Entry<T> entry
     ) {
-        orderedEntries.remove(entry);
+        entry.active = false;
+        activeRanks.deactivate(entry.orderIndex);
         bucket.remove(entry);
         if (bucket.isEmpty()) {
             keyBuckets.remove(variantHash);
@@ -235,15 +253,123 @@ public final class OrderedVariantStore<T, K> {
         if (keyBuckets.isEmpty()) {
             entriesByKey.remove(key);
         }
+        compactOrderIndexIfNeeded();
+    }
+
+    private void compactOrderIndexIfNeeded() {
+        int activeCount = activeRanks.total();
+        if (activeCount == 0) {
+            orderedEntries.clear();
+            activeRanks.clear();
+            return;
+        }
+        if (orderedEntries.size() < ORDER_COMPACTION_MINIMUM
+                || orderedEntries.size() <= (long) activeCount * 2L) {
+            return;
+        }
+        List<Entry<T>> compacted = new ArrayList<>(activeCount);
+        for (Entry<T> entry : orderedEntries) {
+            if (entry.active) {
+                entry.orderIndex = compacted.size();
+                compacted.add(entry);
+            }
+        }
+        orderedEntries.clear();
+        orderedEntries.addAll(compacted);
+        activeRanks.rebuild(activeCount);
     }
 
     private static final class Entry<T> {
         private final T variant;
         private long amount;
+        private int orderIndex;
+        private boolean active = true;
 
-        private Entry(T variant, long amount) {
+        private Entry(T variant, long amount, int orderIndex) {
             this.variant = variant;
             this.amount = amount;
+            this.orderIndex = orderIndex;
+        }
+    }
+
+    private static final class ActiveRankIndex {
+        private int[] tree = new int[16];
+        private int size;
+        private int total;
+
+        private void append() {
+            ensureCapacity(size + 1);
+            size++;
+            int rangeStart = size - Integer.lowestOneBit(size) + 1;
+            tree[size] = 1 + prefixSum(size - 1) - prefixSum(rangeStart - 1);
+            total++;
+        }
+
+        private void deactivate(int orderIndex) {
+            for (int index = orderIndex + 1; index <= size; index += Integer.lowestOneBit(index)) {
+                tree[index]--;
+            }
+            total--;
+        }
+
+        private int select(int rank) {
+            if (rank < 0 || rank >= total) {
+                throw new IndexOutOfBoundsException("active rank " + rank + " out of bounds for " + total);
+            }
+            int target = rank + 1;
+            int index = 0;
+            int accumulated = 0;
+            for (int bit = Integer.highestOneBit(size); bit != 0; bit >>= 1) {
+                int next = index + bit;
+                if (next <= size && accumulated + tree[next] < target) {
+                    index = next;
+                    accumulated += tree[next];
+                }
+            }
+            return index;
+        }
+
+        private int total() {
+            return total;
+        }
+
+        private int calculatedTotal() {
+            return prefixSum(size);
+        }
+
+        private void rebuild(int activeCount) {
+            clear();
+            ensureCapacity(activeCount);
+            size = activeCount;
+            total = activeCount;
+            for (int index = 1; index <= activeCount; index++) {
+                tree[index] = Integer.lowestOneBit(index);
+            }
+        }
+
+        private void clear() {
+            Arrays.fill(tree, 0);
+            size = 0;
+            total = 0;
+        }
+
+        private int prefixSum(int index) {
+            int result = 0;
+            for (int current = index; current > 0; current -= Integer.lowestOneBit(current)) {
+                result += tree[current];
+            }
+            return result;
+        }
+
+        private void ensureCapacity(int requiredSize) {
+            if (requiredSize < tree.length) {
+                return;
+            }
+            int newLength = tree.length;
+            while (newLength <= requiredSize) {
+                newLength = Math.multiplyExact(newLength, 2);
+            }
+            tree = Arrays.copyOf(tree, newLength);
         }
     }
 

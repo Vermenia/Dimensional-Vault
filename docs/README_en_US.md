@@ -135,6 +135,7 @@ Checks item counts and internal indexes without changing stored contents.
 - The theoretical total capacity of each vault is `9,223,372,036,854,775,807` items.
 - The theoretical distinct-variant limit is `2,147,483,647`.
 - Different names, enchantments, durability, potion effects, or other data components create separate variants.
+- Normal browsing uses an active-rank index, so opening a deep page does not scan every earlier variant.
 
 These are limits of the underlying data types. Practical variant capacity depends on server memory, disk space, and hardware performance; it does not imply that a server can load billions of distinct variants.
 
