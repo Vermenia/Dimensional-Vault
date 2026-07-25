@@ -13,11 +13,15 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.DimensionDataStorage;
+import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.common.IOUtilities;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -143,6 +147,252 @@ public final class VaultPersistenceGameTests {
         } finally {
             IOUtilities.waitUntilIOWorkerComplete();
             deleteRecursively(dataDirectory);
+        }
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void portableTransferRoundTripsStrictlyAndResetsAccess(GameTestHelper helper) {
+        Path transferDirectory;
+        try {
+            transferDirectory = Files.createTempDirectory("dimensionalvault-transfer-test-");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+
+        try {
+            UUID storageId = UUID.randomUUID();
+            UUID sourceOwnerId = UUID.randomUUID();
+            UUID targetOwnerId = UUID.randomUUID();
+            VaultSavedData original = VaultSavedData.get(helper.getLevel(), storageId);
+            original.claimIfUnowned(sourceOwnerId);
+            original.setAccessMode(sourceOwnerId, false, VaultAccess.AccessMode.PUBLIC);
+
+            long largeAmount = (long) Integer.MAX_VALUE + 37L;
+            ItemStack namedDiamond = new ItemStack(Items.DIAMOND);
+            namedDiamond.set(DataComponents.CUSTOM_NAME, Component.literal("Portable Gem"));
+            original.vault().insert(namedDiamond, largeAmount);
+            original.insert(new ItemStack(Items.OBSIDIAN, 13));
+
+            VaultTransferManager.ExportedPackage exported = VaultTransferManager.writePackage(
+                    transferDirectory,
+                    storageId,
+                    original,
+                    helper.getLevel().registryAccess()
+            );
+            Path packageFile = transferDirectory.resolve(VaultTransferManager.packageFileName(storageId));
+            helper.assertTrue(Files.isRegularFile(packageFile), "transfer package must be written");
+            helper.assertTrue(fileSize(packageFile) > 0L, "transfer package must not be empty");
+            helper.assertValueEqual(exported.stats().itemCount(), largeAmount + 13L, "exported item count");
+
+            VaultTransferManager.ImportResult imported = VaultTransferManager.readPackage(
+                    transferDirectory,
+                    storageId,
+                    targetOwnerId,
+                    helper.getLevel().registryAccess()
+            );
+            helper.assertTrue(imported.success(), "valid transfer package must import");
+            helper.assertValueEqual(imported.stats().itemCount(), largeAmount + 13L, "imported item count");
+            helper.assertValueEqual(imported.stats().typeCount(), 2, "imported variant count");
+            helper.assertTrue(imported.savedData().access().ownerId().equals(targetOwnerId), "import must rebind owner");
+            helper.assertTrue(
+                    imported.savedData().access().mode() == VaultAccess.AccessMode.PRIVATE,
+                    "import must reset access to private"
+            );
+            StorageVault.SearchPage search = imported.savedData().vault().search(0, 45, "portable gem");
+            helper.assertValueEqual(search.matchCount(), 1, "import must retain item components");
+            helper.assertTrue(original.access().ownerId().equals(sourceOwnerId), "export must not change source owner");
+            helper.assertTrue(
+                    original.access().mode() == VaultAccess.AccessMode.PUBLIC,
+                    "export must not change source access"
+            );
+            helper.succeed();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        } finally {
+            deleteRecursively(transferDirectory);
+        }
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void portableTransferRejectsTamperingAndFutureFormats(GameTestHelper helper) {
+        Path transferDirectory;
+        try {
+            transferDirectory = Files.createTempDirectory("dimensionalvault-transfer-invalid-test-");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+
+        try {
+            UUID storageId = UUID.randomUUID();
+            VaultSavedData original = VaultSavedData.get(helper.getLevel(), storageId);
+            original.claimIfUnowned(UUID.randomUUID());
+            original.insert(new ItemStack(Items.GOLD_INGOT, 21));
+            VaultTransferManager.writePackage(
+                    transferDirectory,
+                    storageId,
+                    original,
+                    helper.getLevel().registryAccess()
+            );
+
+            Path packageFile = transferDirectory.resolve(VaultTransferManager.packageFileName(storageId));
+            CompoundTag root = NbtIo.readCompressed(packageFile, NbtAccounter.create(16L * 1024L * 1024L));
+            root.putLong("item_count", 22L);
+            IOUtilities.writeNbtCompressed(root, packageFile);
+            VaultTransferManager.ImportResult mismatched = VaultTransferManager.readPackage(
+                    transferDirectory,
+                    storageId,
+                    UUID.randomUUID(),
+                    helper.getLevel().registryAccess()
+            );
+            helper.assertTrue(
+                    mismatched.status() == VaultTransferManager.ImportStatus.INCOMPATIBLE_CONTENT,
+                    "count mismatch must reject the complete transfer"
+            );
+
+            root.putLong("item_count", 21L);
+            root.putInt("transfer_version", Integer.MAX_VALUE);
+            IOUtilities.writeNbtCompressed(root, packageFile);
+            VaultTransferManager.ImportResult future = VaultTransferManager.readPackage(
+                    transferDirectory,
+                    storageId,
+                    UUID.randomUUID(),
+                    helper.getLevel().registryAccess()
+            );
+            helper.assertTrue(
+                    future.status() == VaultTransferManager.ImportStatus.UNSUPPORTED_VERSION,
+                    "future transfer format must be rejected"
+            );
+
+            root.putInt("transfer_version", 1);
+            CompoundTag firstStack = root.getCompound("vault")
+                    .getList("entries", Tag.TAG_COMPOUND)
+                    .getCompound(0)
+                    .getCompound("stack");
+            firstStack.putString("id", "missing_mod:missing_item");
+            IOUtilities.writeNbtCompressed(root, packageFile);
+            VaultTransferManager.ImportResult missingItem = VaultTransferManager.readPackage(
+                    transferDirectory,
+                    storageId,
+                    UUID.randomUUID(),
+                    helper.getLevel().registryAccess()
+            );
+            helper.assertTrue(
+                    missingItem.status() == VaultTransferManager.ImportStatus.INVALID,
+                    "unknown item must reject the complete transfer"
+            );
+            helper.succeed();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        } finally {
+            deleteRecursively(transferDirectory);
+        }
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void portableTransferInstallsDurablyAndRejectsDuplicateImport(GameTestHelper helper) {
+        Path transferDirectory;
+        try {
+            transferDirectory = Files.createTempDirectory("dimensionalvault-transfer-install-test-");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+
+        Path installedDataFile = null;
+        try {
+            UUID sourceStorageId = UUID.randomUUID();
+            UUID targetStorageId = UUID.randomUUID();
+            UUID targetOwnerId = UUID.randomUUID();
+            VaultSavedData sourceData = VaultSavedData.get(helper.getLevel(), sourceStorageId);
+            sourceData.claimIfUnowned(targetOwnerId);
+            sourceData.insert(new ItemStack(Items.NETHER_STAR, 9));
+            VaultTransferManager.writePackage(
+                    transferDirectory,
+                    targetStorageId,
+                    sourceData,
+                    helper.getLevel().registryAccess()
+            );
+
+            VaultTransferManager.ImportResult denied = VaultTransferManager.importVault(
+                    helper.getLevel(),
+                    transferDirectory,
+                    targetStorageId,
+                    UUID.randomUUID(),
+                    false
+            );
+            helper.assertTrue(
+                    denied.status() == VaultTransferManager.ImportStatus.OWNER_MISMATCH,
+                    "a different non-operator must not import the source owner's package"
+            );
+
+            VaultTransferManager.ImportResult imported = VaultTransferManager.importVault(
+                    helper.getLevel(),
+                    transferDirectory,
+                    targetStorageId,
+                    targetOwnerId,
+                    false
+            );
+            helper.assertTrue(imported.success(), "validated transfer must install into an unused UUID");
+            helper.assertTrue(
+                    imported.savedData().access().ownerId().equals(targetOwnerId),
+                    "installed transfer must belong to the importing player"
+            );
+
+            String dataFileName = VaultDataFormat.dedicatedFileName(targetStorageId);
+            installedDataFile = helper.getLevel().getServer().getWorldPath(LevelResource.ROOT)
+                    .resolve("data")
+                    .resolve(dataFileName + ".dat");
+            helper.assertTrue(Files.isRegularFile(installedDataFile), "import must reach disk before reporting success");
+
+            DimensionDataStorage reader = new DimensionDataStorage(
+                    installedDataFile.getParent().toFile(),
+                    DataFixers.getDataFixer(),
+                    helper.getLevel().registryAccess()
+            );
+            VaultSavedData reloaded = reader.get(VaultSavedData.FACTORY, dataFileName);
+            helper.assertTrue(reloaded != null, "installed transfer must reload from its dedicated file");
+            helper.assertValueEqual(reloaded.vault().stats().itemCount(), 9L, "reloaded transfer item count");
+            helper.assertTrue(reloaded.access().ownerId().equals(targetOwnerId), "reloaded transfer owner");
+            helper.assertTrue(
+                    reloaded.access().mode() == VaultAccess.AccessMode.PRIVATE,
+                    "reloaded transfer access mode"
+            );
+
+            VaultTransferManager.ImportResult recovered = VaultTransferManager.importVault(
+                    helper.getLevel(),
+                    transferDirectory,
+                    targetStorageId,
+                    targetOwnerId,
+                    false
+            );
+            helper.assertTrue(
+                    recovered.status() == VaultTransferManager.ImportStatus.RECOVERED,
+                    "an unchanged durable import must allow a lost ring to reattach"
+            );
+
+            imported.savedData().vault().insert(new ItemStack(Items.COBBLESTONE, 1));
+            VaultTransferManager.ImportResult changedConflict = VaultTransferManager.importVault(
+                    helper.getLevel(),
+                    transferDirectory,
+                    targetStorageId,
+                    targetOwnerId,
+                    false
+            );
+            helper.assertTrue(
+                    changedConflict.status() == VaultTransferManager.ImportStatus.CONFLICT,
+                    "a changed vault with the same UUID must never be overwritten or reattached"
+            );
+            helper.succeed();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        } finally {
+            if (installedDataFile != null) {
+                try {
+                    Files.deleteIfExists(installedDataFile);
+                } catch (IOException exception) {
+                    DimensionalVault.LOGGER.warn("Failed to clean imported GameTest data file {}", installedDataFile, exception);
+                }
+            }
+            deleteRecursively(transferDirectory);
         }
     }
 

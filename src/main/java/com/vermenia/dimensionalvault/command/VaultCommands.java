@@ -12,9 +12,13 @@ import com.vermenia.dimensionalvault.storage.StorageVault;
 import com.vermenia.dimensionalvault.storage.VaultAccess;
 import com.vermenia.dimensionalvault.storage.VaultDataFormat;
 import com.vermenia.dimensionalvault.storage.VaultSavedData;
+import com.vermenia.dimensionalvault.storage.VaultTransferManager;
+import java.io.IOException;
+import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -31,11 +35,144 @@ public final class VaultCommands {
                 .then(Commands.literal("info").executes(VaultCommands::info))
                 .then(Commands.literal("copy").executes(VaultCommands::copy))
                 .then(Commands.literal("audit").executes(VaultCommands::audit))
+                .then(Commands.literal("migrate")
+                        .then(Commands.literal("export").executes(VaultCommands::exportVault))
+                        .then(Commands.literal("import")
+                                .then(Commands.argument("storage_id", UuidArgument.uuid())
+                                        .executes(VaultCommands::importVault))))
                 .then(Commands.literal("access")
                         .then(Commands.literal("private").executes(context -> setAccess(context, VaultAccess.AccessMode.PRIVATE)))
                         .then(Commands.literal("public").executes(context -> setAccess(context, VaultAccess.AccessMode.PUBLIC))))
                 .then(Commands.literal("transfer")
                         .then(Commands.argument("player", EntityArgument.player()).executes(VaultCommands::transfer))));
+    }
+
+    private static int exportVault(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandTarget target = target(context.getSource());
+        if (target == null) {
+            return 0;
+        }
+        if (!target.ringData().master()) {
+            context.getSource().sendFailure(Component.translatable("command.dimensionalvault.master_required"));
+            return 0;
+        }
+        if (!canManage(target)) {
+            context.getSource().sendFailure(Component.translatable("command.dimensionalvault.manage_denied"));
+            return 0;
+        }
+
+        StorageVault.IntegrityReport integrity = target.savedData().vault().verifyIntegrity();
+        if (!integrity.valid()) {
+            context.getSource().sendFailure(Component.translatable(
+                    "command.dimensionalvault.migrate.export_invalid",
+                    integrity.problem()
+            ));
+            return 0;
+        }
+
+        try {
+            VaultTransferManager.ExportedPackage exported = VaultTransferManager.exportVault(
+                    target.player().serverLevel(),
+                    target.ringData().storageId(),
+                    target.savedData()
+            );
+            DimensionalVault.LOGGER.info(
+                    "Player {} exported dimensional vault {} to {}",
+                    target.player().getGameProfile().getName(),
+                    exported.storageId(),
+                    exported.relativePath()
+            );
+            context.getSource().sendSuccess(() -> Component.translatable(
+                    "command.dimensionalvault.migrate.export_success",
+                    exported.storageId().toString(),
+                    exported.stats().itemCount(),
+                    exported.stats().typeCount(),
+                    exported.relativePath(),
+                    exported.storageId().toString()
+            ), false);
+            return 1;
+        } catch (IOException | RuntimeException exception) {
+            DimensionalVault.LOGGER.error(
+                    "Failed to export dimensional vault {}",
+                    target.ringData().storageId(),
+                    exception
+            );
+            context.getSource().sendFailure(Component.translatable("command.dimensionalvault.migrate.io_failed"));
+            return 0;
+        }
+    }
+
+    private static int importVault(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        ItemStack ring = heldUninitializedRing(player);
+        if (ring.isEmpty()) {
+            source.sendFailure(Component.translatable(
+                    heldRing(player).isEmpty()
+                            ? "command.dimensionalvault.no_ring"
+                            : "command.dimensionalvault.migrate.blank_ring_required"
+            ));
+            return 0;
+        }
+
+        UUID storageId = UuidArgument.getUuid(context, "storage_id");
+        VaultTransferManager.ImportResult result;
+        try {
+            result = VaultTransferManager.importVault(
+                    player.serverLevel(),
+                    storageId,
+                    player.getUUID(),
+                    source.hasPermission(2)
+            );
+        } catch (IOException | RuntimeException exception) {
+            DimensionalVault.LOGGER.error("Failed to import dimensional vault transfer {}", storageId, exception);
+            source.sendFailure(Component.translatable("command.dimensionalvault.migrate.io_failed"));
+            return 0;
+        }
+
+        if (!result.success()) {
+            String key = switch (result.status()) {
+                case NOT_FOUND -> "command.dimensionalvault.migrate.not_found";
+                case INVALID -> "command.dimensionalvault.migrate.invalid";
+                case UNSUPPORTED_VERSION -> "command.dimensionalvault.migrate.unsupported_version";
+                case INCOMPATIBLE_CONTENT -> "command.dimensionalvault.migrate.incompatible";
+                case CONFLICT -> "command.dimensionalvault.migrate.conflict";
+                case OWNER_MISMATCH -> "command.dimensionalvault.migrate.owner_mismatch";
+                case SUCCESS, RECOVERED -> throw new IllegalStateException("Successful import has no failure message");
+            };
+            source.sendFailure(Component.translatable(
+                    key,
+                    storageId.toString(),
+                    VaultTransferManager.relativePackagePath(storageId),
+                    result.formatVersion()
+            ));
+            return 0;
+        }
+
+        StorageVault.Stats stats = result.stats();
+        ring.set(
+                ModDataComponents.RING_DATA.get(),
+                new RingData(storageId, stats.itemCount(), stats.typeCount(), true)
+        );
+        player.getInventory().setChanged();
+        boolean recovered = result.status() == VaultTransferManager.ImportStatus.RECOVERED;
+        DimensionalVault.LOGGER.info(
+                "Player {} {} dimensional vault {} with {} items across {} variants",
+                player.getGameProfile().getName(),
+                recovered ? "reattached" : "imported",
+                storageId,
+                stats.itemCount(),
+                stats.typeCount()
+        );
+        source.sendSuccess(() -> Component.translatable(
+                recovered
+                        ? "command.dimensionalvault.migrate.recover_success"
+                        : "command.dimensionalvault.migrate.import_success",
+                storageId.toString(),
+                stats.itemCount(),
+                stats.typeCount()
+        ), false);
+        return 1;
     }
 
     private static int copy(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -203,6 +340,19 @@ public final class VaultCommands {
         }
         ItemStack offHand = player.getItemInHand(InteractionHand.OFF_HAND);
         return offHand.getItem() instanceof StorageRingItem ? offHand : ItemStack.EMPTY;
+    }
+
+    private static ItemStack heldUninitializedRing(ServerPlayer player) {
+        ItemStack mainHand = player.getItemInHand(InteractionHand.MAIN_HAND);
+        if (mainHand.getItem() instanceof StorageRingItem
+                && mainHand.get(ModDataComponents.RING_DATA.get()) == null) {
+            return mainHand;
+        }
+        ItemStack offHand = player.getItemInHand(InteractionHand.OFF_HAND);
+        return offHand.getItem() instanceof StorageRingItem
+                && offHand.get(ModDataComponents.RING_DATA.get()) == null
+                ? offHand
+                : ItemStack.EMPTY;
     }
 
     private static boolean canAccess(CommandTarget target) {

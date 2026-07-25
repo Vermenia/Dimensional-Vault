@@ -40,6 +40,10 @@ Commands operate on a Storage Ring held in either hand:
 - `/dimensionalvault audit` verifies count and index invariants without changing contents.
 - `/dimensionalvault access private|public` changes sharing mode for the owner or an operator.
 - `/dimensionalvault transfer <player>` transfers ownership and resets the vault to private.
+- `/dimensionalvault migrate export` writes an atomic, portable snapshot of the held Master Ring's vault.
+- `/dimensionalvault migrate import <storage_id>` imports that snapshot into an uninitialized held ring in another world.
+
+Migration packages are stored under `dimensionalvault-transfers` in the game/server directory. Exporting is non-destructive. Importing strictly validates every item, refuses to overwrite an existing UUID, requires the source owner or an operator, assigns ownership to the importing player, and resets the vault to private. A crash-safe retry can reattach an unchanged vault that reached disk before its ring was saved. The source and target must use the same Minecraft version and mod set; copy the package directory manually when moving between separate game or server instances.
 
 ## Development
 

@@ -155,4 +155,21 @@ public final class VaultSavedData extends SavedData {
                 new VaultAccess(ownerId, accessMode)
         );
     }
+
+    static VaultSavedData loadTransferred(
+            CompoundTag tag,
+            HolderLookup.Provider registries,
+            UUID newOwnerId
+    ) {
+        return new VaultSavedData(
+                VaultNbt.readEntriesStrict(
+                        VaultNbt.getEntryList(tag),
+                        registries,
+                        "vault transfer package"
+                ),
+                true,
+                false,
+                new VaultAccess(newOwnerId, VaultAccess.AccessMode.PRIVATE)
+        );
+    }
 }

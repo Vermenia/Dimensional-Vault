@@ -20,6 +20,7 @@ public final class StorageVaultSelfTest {
         supportsCountsBeyondIntegerRange();
         enforcesExactTotalCapacity();
         createsStableIsolatedDataFileNames();
+        createsSafeTransferPackageFileNames();
         enforcesOwnerAndPublicAccessRules();
         verifiesHealthyIndexIntegrity();
         handlesVariantHashCollisions();
@@ -144,6 +145,18 @@ public final class StorageVaultSelfTest {
         require(firstName.equals("dimensionalvault_vault_00112233445566778899aabbccddeeff"), "vault file names must be stable");
         require(!firstName.equals(VaultDataFormat.dedicatedFileName(second)), "different UUIDs must use isolated files");
         require(!firstName.contains("-"), "vault file names must avoid path-significant separators");
+    }
+
+    private static void createsSafeTransferPackageFileNames() {
+        UUID storageId = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
+        String fileName = VaultTransferManager.packageFileName(storageId);
+
+        require(
+                fileName.equals("vault-00112233-4455-6677-8899-aabbccddeeff.dat"),
+                "transfer package file names must be stable"
+        );
+        require(!fileName.contains("..") && !fileName.contains("/") && !fileName.contains("\\"),
+                "transfer package file names must remain one safe path segment");
     }
 
     private static void enforcesOwnerAndPublicAccessRules() {

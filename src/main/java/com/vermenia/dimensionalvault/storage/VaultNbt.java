@@ -49,6 +49,35 @@ final class VaultNbt {
         return vault;
     }
 
+    static StorageVault readEntriesStrict(
+            ListTag entries,
+            HolderLookup.Provider registries,
+            String sourceName
+    ) {
+        StorageVault vault = new StorageVault();
+        for (int index = 0; index < entries.size(); index++) {
+            CompoundTag entryTag = entries.getCompound(index);
+            if (!entryTag.contains("stack", Tag.TAG_COMPOUND)
+                    || !entryTag.contains("amount", Tag.TAG_LONG)) {
+                throw new IllegalArgumentException("Invalid entry " + index + " in " + sourceName);
+            }
+            long amount = entryTag.getLong("amount");
+            ItemStack prototype = ItemStack.parseOptional(registries, entryTag.getCompound("stack"));
+            if (amount <= 0L || prototype.isEmpty()) {
+                throw new IllegalArgumentException("Invalid entry " + index + " in " + sourceName);
+            }
+            int previousVariantCount = vault.stats().typeCount();
+            long inserted = vault.insert(prototype, amount);
+            if (inserted != amount) {
+                throw new IllegalArgumentException("Vault capacity exceeded in " + sourceName);
+            }
+            if (vault.stats().typeCount() != previousVariantCount + 1) {
+                throw new IllegalArgumentException("Duplicate entry " + index + " in " + sourceName);
+            }
+        }
+        return vault;
+    }
+
     static ListTag getEntryList(CompoundTag tag) {
         return tag.getList("entries", Tag.TAG_COMPOUND);
     }

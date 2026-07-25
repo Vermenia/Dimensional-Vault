@@ -29,5 +29,17 @@
   "command.dimensionalvault.audit_failed": "Vault integrity check failed: %s",
   "command.dimensionalvault.access_changed": "Vault access changed to %s",
   "command.dimensionalvault.owner_changed": "Vault ownership transferred to %s",
-  "command.dimensionalvault.owner.unowned": "unowned"
+  "command.dimensionalvault.owner.unowned": "unowned",
+  "command.dimensionalvault.migrate.blank_ring_required": "Hold an uninitialized Storage Ring to receive the imported vault",
+  "command.dimensionalvault.migrate.export_invalid": "The vault failed its integrity check and was not exported: %s",
+  "command.dimensionalvault.migrate.export_success": "Exported vault %s: %s items across %s variants. Package: %s. The source remains intact. In the target world, hold an uninitialized ring and run /dimensionalvault migrate import %s",
+  "command.dimensionalvault.migrate.import_success": "Imported vault %s: %s items across %s variants. You are its owner and it is private.",
+  "command.dimensionalvault.migrate.recover_success": "Reattached the already imported vault %s: %s items across %s variants. No vault data was duplicated.",
+  "command.dimensionalvault.migrate.not_found": "Transfer package %s was not found at %s",
+  "command.dimensionalvault.migrate.invalid": "Transfer package %s is invalid or damaged",
+  "command.dimensionalvault.migrate.unsupported_version": "Transfer package %s uses an unsupported format or Minecraft version; package path: %s",
+  "command.dimensionalvault.migrate.incompatible": "Transfer package %s could not be imported completely. Use the same Minecraft version and mod set as the source world.",
+  "command.dimensionalvault.migrate.conflict": "Vault %s already exists in this world; no data was overwritten",
+  "command.dimensionalvault.migrate.owner_mismatch": "Only the source vault owner or an operator can import transfer package %s",
+  "command.dimensionalvault.migrate.io_failed": "The transfer package could not be read or written; check the server log"
 }

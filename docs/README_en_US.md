@@ -130,6 +130,33 @@ Transfers ownership and resets the vault to private. Child Rings cannot transfer
 
 Checks item counts and internal indexes without changing stored contents.
 
+```text
+/dimensionalvault migrate export
+```
+
+Exports the held Master Ring's complete vault to a portable migration package. Only the owner or an operator can export it, and the source vault is not deleted.
+
+```text
+/dimensionalvault migrate import <storage_id>
+```
+
+Imports a package into the uninitialized Storage Ring held in either hand. The importing player must be the source owner (matched by player UUID), unless they are an operator. The imported vault becomes private and the importing player becomes its owner.
+
+## Moving a vault to another world
+
+1. In the source world, hold the initialized Master Ring and run `/dimensionalvault migrate export`.
+2. Note the UUID printed by the command, then close the source world or stop its server.
+3. When the target uses another game/server instance, copy the generated file from the source instance's `dimensionalvault-transfers` directory into the same directory in the target instance.
+4. Use the same Minecraft version and mod set in the target world.
+5. Craft a new Storage Ring but do not use it. Hold it and run `/dimensionalvault migrate import <storage_id>`.
+6. Run `/dimensionalvault info` and `/dimensionalvault audit`, then open the ring and verify its contents.
+
+Export creates a snapshot and deliberately leaves the source untouched. Import validates every stored item and its count before writing anything. It never overwrites a dedicated or legacy vault with the same UUID. A failed import leaves the held ring uninitialized; a successful import preserves the vault UUID, changes its owner to the importing player, and resets access to private.
+
+If the player's UUID changed because the server switched between online and offline mode, an operator must perform the import.
+
+Migration packages are compressed NBT files named `vault-<storage_id>.dat`. Keep a backup until the target vault has been checked. Packages are reusable for recovery or import into a different world. If a crash occurs after the vault reaches disk but before the ring is saved, rerun the same import with an uninitialized ring: it reattaches only when the target owner, private access, every item, count, component, and insertion order still match the package exactly. Any differing vault with the same UUID is rejected without being overwritten.
+
 ## Capacity and variants
 
 - The theoretical total capacity of each vault is `9,223,372,036,854,775,807` items.

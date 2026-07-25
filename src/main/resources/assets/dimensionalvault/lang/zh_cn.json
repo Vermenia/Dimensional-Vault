@@ -29,5 +29,17 @@
   "command.dimensionalvault.audit_failed": "仓库完整性检查失败：%s",
   "command.dimensionalvault.access_changed": "仓库访问模式已改为 %s",
   "command.dimensionalvault.owner_changed": "仓库所有权已转移给 %s",
-  "command.dimensionalvault.owner.unowned": "未认领"
+  "command.dimensionalvault.owner.unowned": "未认领",
+  "command.dimensionalvault.migrate.blank_ring_required": "请手持一枚未初始化的存储戒指来接收迁移数据",
+  "command.dimensionalvault.migrate.export_invalid": "仓库未通过完整性检查，未导出：%s",
+  "command.dimensionalvault.migrate.export_success": "已导出仓库 %s：%s 个物品，共 %s 个变体。迁移包：%s。源数据仍保留。请在目标存档手持未初始化戒指并执行 /dimensionalvault migrate import %s",
+  "command.dimensionalvault.migrate.import_success": "已导入仓库 %s：%s 个物品，共 %s 个变体。你已成为所有者，仓库已设为私有。",
+  "command.dimensionalvault.migrate.recover_success": "已重新绑定此前导入的仓库 %s：%s 个物品，共 %s 个变体；未复制仓库数据。",
+  "command.dimensionalvault.migrate.not_found": "未找到迁移包 %s（应位于 %s）",
+  "command.dimensionalvault.migrate.invalid": "迁移包 %s 无效或已损坏",
+  "command.dimensionalvault.migrate.unsupported_version": "迁移包 %s 使用了不支持的格式或 Minecraft 版本；文件位置：%s",
+  "command.dimensionalvault.migrate.incompatible": "无法完整导入迁移包 %s；请确保目标存档使用相同的 Minecraft 版本和模组集合",
+  "command.dimensionalvault.migrate.conflict": "目标存档已存在仓库 %s；未覆盖任何数据",
+  "command.dimensionalvault.migrate.owner_mismatch": "只有源仓库所有者或管理员可以导入迁移包 %s",
+  "command.dimensionalvault.migrate.io_failed": "无法读写迁移包，请查看服务端日志"
 }
