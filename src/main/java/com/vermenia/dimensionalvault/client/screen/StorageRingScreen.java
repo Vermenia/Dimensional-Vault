@@ -94,14 +94,14 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
                 menu.pageCount()
         ));
         if (menu.sortsByName()) {
-            sortButton.setMessage(Component.literal("TAB"));
-            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.tab")));
-        } else if (menu.sortsByCreativeTab()) {
-            sortButton.setMessage(Component.literal("↶"));
-            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.insertion")));
-        } else {
             sortButton.setMessage(Component.literal("A-Z"));
-            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.name")));
+            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.current.name")));
+        } else if (menu.sortsByCreativeTab()) {
+            sortButton.setMessage(Component.literal("TAB"));
+            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.current.tab")));
+        } else {
+            sortButton.setMessage(Component.literal("≡"));
+            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.current.insertion")));
         }
     }
 
