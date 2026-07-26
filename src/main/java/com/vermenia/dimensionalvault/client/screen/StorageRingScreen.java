@@ -7,6 +7,7 @@ import com.vermenia.dimensionalvault.storage.StorageSearch;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -27,6 +28,7 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
     private Button previousButton;
     private Button nextButton;
     private Button accessButton;
+    private Button sortButton;
 
     public StorageRingScreen(StorageRingMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -49,8 +51,11 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
         previousButton = addRenderableWidget(Button.builder(Component.literal("‹"), button -> changePage(StorageRingMenu.BUTTON_PREVIOUS))
                 .bounds(leftPos + 16, topPos + 109, 22, 16)
                 .build());
+        sortButton = addRenderableWidget(Button.builder(Component.literal("A-Z"), button -> changePage(StorageRingMenu.BUTTON_SORT))
+                .bounds(leftPos + 41, topPos + 109, 31, 16)
+                .build());
         accessButton = addRenderableWidget(Button.builder(Component.empty(), button -> changePage(StorageRingMenu.BUTTON_ACCESS))
-                .bounds(leftPos + 45, topPos + 109, 104, 16)
+                .bounds(leftPos + 75, topPos + 109, 74, 16)
                 .build());
         nextButton = addRenderableWidget(Button.builder(Component.literal("›"), button -> changePage(StorageRingMenu.BUTTON_NEXT))
                 .bounds(leftPos + imageWidth - 38, topPos + 109, 22, 16)
@@ -88,6 +93,16 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
                 menu.page() + 1,
                 menu.pageCount()
         ));
+        if (menu.sortsByName()) {
+            sortButton.setMessage(Component.literal("TAB"));
+            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.tab")));
+        } else if (menu.sortsByCreativeTab()) {
+            sortButton.setMessage(Component.literal("↶"));
+            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.insertion")));
+        } else {
+            sortButton.setMessage(Component.literal("A-Z"));
+            sortButton.setTooltip(Tooltip.create(Component.translatable("container.dimensionalvault.sort.name")));
+        }
     }
 
     @Override

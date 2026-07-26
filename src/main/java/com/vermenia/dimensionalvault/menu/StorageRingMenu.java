@@ -11,8 +11,12 @@ import com.vermenia.dimensionalvault.storage.VaultSavedData;
 import com.vermenia.dimensionalvault.storage.VaultAccess;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -25,9 +29,12 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.neoforged.neoforge.common.CreativeModeTabRegistry;
 
 public final class StorageRingMenu extends AbstractContainerMenu {
     private static final long MIN_SEARCH_INTERVAL_TICKS = 4L;
@@ -38,8 +45,18 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     public static final int BUTTON_NEXT = 1;
     public static final int BUTTON_ACCESS = 2;
     public static final int BUTTON_DEPOSIT_ALL = 3;
+    public static final int BUTTON_SORT = 4;
     public static final String DISPLAY_AMOUNT_KEY = "dimensionalvault_display_amount";
     public static final String INFINITE_AMOUNT_DISPLAY = "\u221E";
+    private static final int SORT_ORDER_INSERTION = 0;
+    private static final int SORT_ORDER_NAME = 1;
+    private static final int SORT_ORDER_CREATIVE_TAB = 2;
+    private static final Comparator<ItemStack> NAME_ORDER = Comparator
+            .comparing(
+                    (ItemStack stack) -> stack.getHoverName().getString(),
+                    String.CASE_INSENSITIVE_ORDER
+            )
+            .thenComparing(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 
     private final SimpleContainer display = new SimpleContainer(VAULT_SLOT_COUNT);
     private final Inventory playerInventory;
@@ -50,6 +67,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     private final DataSlot pageCount = DataSlot.standalone();
     private final DataSlot accessMode = DataSlot.standalone();
     private final DataSlot canManage = DataSlot.standalone();
+    private final DataSlot sortOrder = DataSlot.standalone();
     private List<StorageVault.StoredEntry> visibleEntries = List.of();
     private String searchQuery = "";
     private BitSet clientMatches = new BitSet();
@@ -78,6 +96,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
         addDataSlot(pageCount);
         addDataSlot(accessMode);
         addDataSlot(canManage);
+        addDataSlot(sortOrder);
         if (inventory.player instanceof ServerPlayer) {
             reloadPage();
         }
@@ -97,6 +116,14 @@ public final class StorageRingMenu extends AbstractContainerMenu {
 
     public boolean canManage() {
         return canManage.get() != 0;
+    }
+
+    public boolean sortsByName() {
+        return sortOrder.get() == SORT_ORDER_NAME;
+    }
+
+    public boolean sortsByCreativeTab() {
+        return sortOrder.get() == SORT_ORDER_CREATIVE_TAB;
     }
 
     public boolean displaysInfiniteAmounts() {
@@ -151,7 +178,8 @@ public final class StorageRingMenu extends AbstractContainerMenu {
             return buttonId == BUTTON_PREVIOUS
                     || buttonId == BUTTON_NEXT
                     || buttonId == BUTTON_ACCESS
-                    || buttonId == BUTTON_DEPOSIT_ALL;
+                    || buttonId == BUTTON_DEPOSIT_ALL
+                    || buttonId == BUTTON_SORT;
         }
         ServerPlayer serverPlayer = (ServerPlayer) player;
         if (!stillValid(serverPlayer)) {
@@ -176,6 +204,12 @@ public final class StorageRingMenu extends AbstractContainerMenu {
                 broadcastChanges();
                 return true;
             }
+        }
+        if (buttonId == BUTTON_SORT) {
+            sortOrder.set(nextSortOrder());
+            page.set(0);
+            reloadPage();
+            return true;
         }
         if (buttonId == BUTTON_DEPOSIT_ALL) {
             VaultSavedData savedData = VaultSavedData.get(serverPlayer.serverLevel(), storageId);
@@ -291,16 +325,61 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     }
 
     private StorageVault.SearchPage search(StorageVault vault, ServerPlayer player, int requestedPage) {
+        Comparator<ItemStack> comparator = sortComparator(player);
         if (searchQuery.isEmpty()) {
-            return vault.search(requestedPage, VAULT_SLOT_COUNT, searchQuery);
+            return comparator == null
+                    ? vault.search(requestedPage, VAULT_SLOT_COUNT, searchQuery)
+                    : vault.search(requestedPage, VAULT_SLOT_COUNT, stack -> true, comparator);
         }
         var serverPredicate = StorageSearch.predicate(
                 searchQuery,
                 Item.TooltipContext.of(player.level()),
                 player
         );
-        return vault.search(requestedPage, VAULT_SLOT_COUNT, stack ->
-                clientMatches.get(BuiltInRegistries.ITEM.getId(stack.getItem())) || serverPredicate.test(stack));
+        Predicate<ItemStack> predicate = stack ->
+                clientMatches.get(BuiltInRegistries.ITEM.getId(stack.getItem())) || serverPredicate.test(stack);
+        return comparator == null
+                ? vault.search(requestedPage, VAULT_SLOT_COUNT, predicate)
+                : vault.search(requestedPage, VAULT_SLOT_COUNT, predicate, comparator);
+    }
+
+    private int nextSortOrder() {
+        return switch (sortOrder.get()) {
+            case SORT_ORDER_INSERTION -> SORT_ORDER_NAME;
+            case SORT_ORDER_NAME -> SORT_ORDER_CREATIVE_TAB;
+            default -> SORT_ORDER_INSERTION;
+        };
+    }
+
+    private Comparator<ItemStack> sortComparator(ServerPlayer player) {
+        if (sortsByName()) {
+            return NAME_ORDER;
+        }
+        return sortsByCreativeTab() ? creativeTabOrder(player) : null;
+    }
+
+    private static Comparator<ItemStack> creativeTabOrder(ServerPlayer player) {
+        CreativeModeTabs.tryRebuildTabContents(
+                player.level().enabledFeatures(),
+                player.canUseGameMasterBlocks(),
+                player.level().registryAccess()
+        );
+        Map<Item, Integer> itemRanks = new IdentityHashMap<>();
+        int nextRank = 0;
+        List<CreativeModeTab> tabs = CreativeModeTabRegistry.getSortedCreativeModeTabs();
+        if (tabs.isEmpty()) {
+            tabs = CreativeModeTabs.tabs();
+        }
+        for (CreativeModeTab tab : tabs) {
+            for (ItemStack stack : tab.getDisplayItems()) {
+                if (!itemRanks.containsKey(stack.getItem())) {
+                    itemRanks.put(stack.getItem(), nextRank++);
+                }
+            }
+        }
+        return Comparator
+                .comparingInt((ItemStack stack) -> itemRanks.getOrDefault(stack.getItem(), Integer.MAX_VALUE))
+                .thenComparing(NAME_ORDER);
     }
 
     private void updateAccessData(VaultSavedData savedData, ServerPlayer player) {

@@ -2,6 +2,7 @@ package com.vermenia.dimensionalvault.storage;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -114,8 +115,32 @@ public final class OrderedVariantStore<T, K> {
     }
 
     public FilteredPage<T> filteredPage(int page, int pageSize, Predicate<T> predicate) {
+        return filteredPage(page, pageSize, predicate, null);
+    }
+
+    public FilteredPage<T> filteredPage(int page, int pageSize, Predicate<T> predicate, Comparator<T> comparator) {
         if (page < 0 || pageSize <= 0) {
             return new FilteredPage<>(List.of(), 0);
+        }
+        if (comparator != null) {
+            List<Entry<T>> matchingEntries = new ArrayList<>();
+            for (Entry<T> entry : orderedEntries) {
+                if (entry.active && predicate.test(entry.variant)) {
+                    matchingEntries.add(entry);
+                }
+            }
+            matchingEntries.sort((left, right) -> comparator.compare(left.variant, right.variant));
+            long firstResult = (long) page * pageSize;
+            if (firstResult >= matchingEntries.size()) {
+                return new FilteredPage<>(List.of(), matchingEntries.size());
+            }
+            int available = (int) Math.min(pageSize, matchingEntries.size() - firstResult);
+            List<StoredVariant<T>> result = new ArrayList<>(available);
+            for (int offset = 0; offset < available; offset++) {
+                Entry<T> entry = matchingEntries.get((int) firstResult + offset);
+                result.add(new StoredVariant<>(copier.apply(entry.variant), entry.amount));
+            }
+            return new FilteredPage<>(List.copyOf(result), matchingEntries.size());
         }
         long firstResult = (long) page * pageSize;
         int matchingIndex = 0;

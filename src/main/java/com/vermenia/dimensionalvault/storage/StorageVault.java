@@ -1,5 +1,6 @@
 package com.vermenia.dimensionalvault.storage;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.BiConsumer;
@@ -66,6 +67,19 @@ public final class StorageVault {
 
     public SearchPage search(int page, int pageSize, Predicate<ItemStack> predicate) {
         OrderedVariantStore.FilteredPage<ItemStack> result = variants.filteredPage(page, pageSize, predicate);
+        List<StoredEntry> entries = result.variants().stream()
+                .map(entry -> new StoredEntry(entry.variant(), entry.amount()))
+                .toList();
+        return new SearchPage(entries, result.pageCount(pageSize), result.totalVariants());
+    }
+
+    public SearchPage search(
+            int page,
+            int pageSize,
+            Predicate<ItemStack> predicate,
+            Comparator<ItemStack> comparator
+    ) {
+        OrderedVariantStore.FilteredPage<ItemStack> result = variants.filteredPage(page, pageSize, predicate, comparator);
         List<StoredEntry> entries = result.variants().stream()
                 .map(entry -> new StoredEntry(entry.variant(), entry.amount()))
                 .toList();

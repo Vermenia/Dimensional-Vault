@@ -1,6 +1,7 @@
 package com.vermenia.dimensionalvault.storage;
 
 import java.util.UUID;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
@@ -16,6 +17,7 @@ public final class StorageVaultSelfTest {
         paginatesInStableInsertionOrder();
         paginatesDeepAfterHeavyRemoval();
         filtersWithoutCopyingUnmatchedVariants();
+        sortsFilteredPagesWithoutChangingInsertionOrder();
         supportsSequentialPipeSearch();
         preservesOldestVariantExtractionOrder();
         supportsCountsBeyondIntegerRange();
@@ -111,6 +113,28 @@ public final class StorageVaultSelfTest {
         );
         require(result.totalVariants() == 2, "filter must count all matching variants");
         require(result.variants().getFirst().variant().components().equals("named"), "filtered pages must preserve matching order");
+    }
+
+    private static void sortsFilteredPagesWithoutChangingInsertionOrder() {
+        OrderedVariantStore<Variant, String> store = createStore();
+        Variant firstAlpha = new Variant("alpha", "first");
+        Variant secondAlpha = new Variant("alpha", "second");
+        store.insert(new Variant("zinc", "default"), 1L);
+        store.insert(firstAlpha, 1L);
+        store.insert(new Variant("mango", "default"), 1L);
+        store.insert(secondAlpha, 1L);
+        store.insert(new Variant("banana", "default"), 1L);
+
+        var firstPage = store.filteredPage(0, 2, ignored -> true, Comparator.comparing(Variant::item));
+        var secondPage = store.filteredPage(1, 2, ignored -> true, Comparator.comparing(Variant::item));
+        var thirdPage = store.filteredPage(2, 2, ignored -> true, Comparator.comparing(Variant::item));
+
+        require(firstPage.pageCount(2) == 3, "sorted filtering must retain the complete page count");
+        require(firstPage.variants().get(0).variant().equals(firstAlpha), "sorted entries must begin with the first name");
+        require(firstPage.variants().get(1).variant().equals(secondAlpha), "equal names must retain insertion order");
+        require(secondPage.variants().get(0).variant().item().equals("banana"), "sorted pages must continue globally");
+        require(thirdPage.variants().getFirst().variant().item().equals("zinc"), "sorted last page must contain the final name");
+        require(store.page(0, 1).getFirst().variant().item().equals("zinc"), "sorting a view must not change insertion order");
     }
 
     private static void supportsSequentialPipeSearch() {
