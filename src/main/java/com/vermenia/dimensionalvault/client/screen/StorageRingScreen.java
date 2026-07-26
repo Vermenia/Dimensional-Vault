@@ -31,7 +31,7 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
     public StorageRingScreen(StorageRingMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 194;
-        imageHeight = 218;
+        imageHeight = 238;
         inventoryLabelY = 121;
     }
 
@@ -54,6 +54,11 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
                 .build());
         nextButton = addRenderableWidget(Button.builder(Component.literal("›"), button -> changePage(StorageRingMenu.BUTTON_NEXT))
                 .bounds(leftPos + imageWidth - 38, topPos + 109, 22, 16)
+                .build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("container.dimensionalvault.deposit_all"),
+                        button -> changePage(StorageRingMenu.BUTTON_DEPOSIT_ALL))
+                .bounds(leftPos + 16, topPos + 212, imageWidth - 32, 16)
                 .build());
     }
 

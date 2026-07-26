@@ -46,27 +46,22 @@ public final class StorageRingItem extends Item {
             serverPlayer.displayClientMessage(Component.translatable("message.dimensionalvault.access_denied"), true);
             return InteractionResultHolder.fail(ring);
         }
-        if (player.isShiftKeyDown()) {
-            long deposited = RingOperations.depositMainInventory(player, ring, ringData, savedData);
-            player.displayClientMessage(Component.translatable("message.dimensionalvault.deposited", deposited), true);
-        } else {
-            RingData menuData = ringData;
-            serverPlayer.openMenu(
-                    new SimpleMenuProvider(
-                            (containerId, inventory, menuPlayer) -> new StorageRingMenu(
-                                    containerId,
-                                    inventory,
-                                    menuData.storageId(),
-                                    menuData.master()
-                            ),
-                            Component.translatable("container.dimensionalvault.storage_ring")
-                    ),
-                    buffer -> {
-                        buffer.writeUUID(menuData.storageId());
-                        buffer.writeBoolean(menuData.master());
-                    }
-            );
-        }
+        RingData menuData = ringData;
+        serverPlayer.openMenu(
+                new SimpleMenuProvider(
+                        (containerId, inventory, menuPlayer) -> new StorageRingMenu(
+                                containerId,
+                                inventory,
+                                menuData.storageId(),
+                                menuData.master()
+                        ),
+                        Component.translatable("container.dimensionalvault.storage_ring")
+                ),
+                buffer -> {
+                    buffer.writeUUID(menuData.storageId());
+                    buffer.writeBoolean(menuData.master());
+                }
+        );
         return InteractionResultHolder.success(ring);
     }
 

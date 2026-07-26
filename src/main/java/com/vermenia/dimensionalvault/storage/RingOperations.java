@@ -11,12 +11,12 @@ public final class RingOperations {
     private RingOperations() {
     }
 
-    public static long depositMainInventory(Player player, ItemStack activeRing, RingData data, VaultSavedData savedData) {
+    public static long depositMainInventory(Player player, UUID storageId, VaultSavedData savedData) {
         Inventory inventory = player.getInventory();
         long deposited = 0L;
         for (int slot = 0; slot < inventory.items.size(); slot++) {
             ItemStack candidate = inventory.items.get(slot);
-            if (!canStore(candidate, activeRing)) {
+            if (!canStore(candidate, ItemStack.EMPTY)) {
                 continue;
             }
             long inserted = savedData.insert(candidate);
@@ -30,7 +30,7 @@ public final class RingOperations {
             deposited += inserted;
         }
         inventory.setChanged();
-        syncStats(player, data.storageId(), savedData.vault().stats());
+        syncStats(player, storageId, savedData.vault().stats());
         return deposited;
     }
 

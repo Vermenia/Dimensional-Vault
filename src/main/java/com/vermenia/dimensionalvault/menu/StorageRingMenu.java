@@ -37,6 +37,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     public static final int BUTTON_PREVIOUS = 0;
     public static final int BUTTON_NEXT = 1;
     public static final int BUTTON_ACCESS = 2;
+    public static final int BUTTON_DEPOSIT_ALL = 3;
     public static final String DISPLAY_AMOUNT_KEY = "dimensionalvault_display_amount";
 
     private final SimpleContainer display = new SimpleContainer(VAULT_SLOT_COUNT);
@@ -134,7 +135,10 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     @Override
     public boolean clickMenuButton(Player player, int buttonId) {
         if (!(player instanceof ServerPlayer)) {
-            return buttonId == BUTTON_PREVIOUS || buttonId == BUTTON_NEXT || buttonId == BUTTON_ACCESS;
+            return buttonId == BUTTON_PREVIOUS
+                    || buttonId == BUTTON_NEXT
+                    || buttonId == BUTTON_ACCESS
+                    || buttonId == BUTTON_DEPOSIT_ALL;
         }
         ServerPlayer serverPlayer = (ServerPlayer) player;
         if (!stillValid(serverPlayer)) {
@@ -159,6 +163,16 @@ public final class StorageRingMenu extends AbstractContainerMenu {
                 broadcastChanges();
                 return true;
             }
+        }
+        if (buttonId == BUTTON_DEPOSIT_ALL) {
+            VaultSavedData savedData = VaultSavedData.get(serverPlayer.serverLevel(), storageId);
+            long deposited = RingOperations.depositMainInventory(serverPlayer, storageId, savedData);
+            serverPlayer.displayClientMessage(
+                    Component.translatable("message.dimensionalvault.deposited", deposited),
+                    true
+            );
+            reloadPage();
+            return true;
         }
         return false;
     }
