@@ -245,7 +245,13 @@ public final class StorageRingMenu extends AbstractContainerMenu {
             return ItemStack.EMPTY;
         }
         if (slotId < VAULT_SLOT_COUNT) {
-            return withdrawVisible(serverPlayer, slotId, Integer.MAX_VALUE);
+            // Virtual vault slots are refreshed instead of being depleted in-place.
+            // Returning the withdrawn stack would make AbstractContainerMenu repeat
+            // QUICK_MOVE while this slot still contains the same item. That is
+            // infinite for cheat rings and can also loop when a player inventory
+            // cannot accept the full withdrawal.
+            withdrawVisible(serverPlayer, slotId, Integer.MAX_VALUE);
+            return ItemStack.EMPTY;
         }
 
         Slot slot = slots.get(slotId);

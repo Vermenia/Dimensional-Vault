@@ -1,6 +1,7 @@
 package com.vermenia.dimensionalvault.gametest;
 
 import com.vermenia.dimensionalvault.DimensionalVault;
+import com.vermenia.dimensionalvault.menu.StorageRingMenu;
 import com.vermenia.dimensionalvault.network.SearchQueryPayload;
 import com.vermenia.dimensionalvault.registry.ModDataComponents;
 import com.vermenia.dimensionalvault.registry.ModItems;
@@ -16,6 +17,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -170,6 +173,51 @@ public final class StorageRingGameTests {
         helper.assertValueEqual(firstExtraction.getCount(), 8, "first infinite extraction count");
         helper.assertValueEqual(secondExtraction.getCount(), 8, "second infinite extraction count");
         helper.assertValueEqual(savedData.vault().stats().itemCount(), 32L, "infinite extraction preserves storage");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    @SuppressWarnings("removal")
+    public static void cheatRingQuickMoveStopsAfterOneWithdrawal(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ItemStack ring = ModItems.CHEAT_STORAGE_RING.get().getDefaultInstance();
+        RingData ringData = RingData.create();
+        ring.set(ModDataComponents.RING_DATA.get(), ringData);
+        player.getInventory().setItem(0, ring);
+        VaultSavedData savedData = VaultSavedData.get(helper.getLevel(), ringData.storageId());
+        helper.assertValueEqual(savedData.insert(new ItemStack(Items.DIAMOND, 32)), 32L, "cheat seed insertion");
+
+        StorageRingMenu menu = new StorageRingMenu(0, player.getInventory(), ringData.storageId(), true, true);
+        ItemStack quickMoveResult = menu.quickMoveStack(player, 0);
+
+        helper.assertTrue(quickMoveResult.isEmpty(), "cheat quick-move must stop after one withdrawal");
+        helper.assertTrue(
+                player.getInventory().contains(stack -> stack.is(Items.DIAMOND)),
+                "cheat quick-move should still add the withdrawn stack to the player inventory"
+        );
+        helper.assertValueEqual(savedData.vault().stats().itemCount(), 32L, "cheat quick-move must preserve storage");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    @SuppressWarnings("removal")
+    public static void cheatRingCanDepositExistingVariant(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ItemStack ring = ModItems.CHEAT_STORAGE_RING.get().getDefaultInstance();
+        RingData ringData = RingData.create();
+        ring.set(ModDataComponents.RING_DATA.get(), ringData);
+        player.getInventory().setItem(0, ring);
+        player.getInventory().setItem(9, new ItemStack(Items.DIAMOND, 16));
+        VaultSavedData savedData = VaultSavedData.get(helper.getLevel(), ringData.storageId());
+        helper.assertValueEqual(savedData.insert(new ItemStack(Items.DIAMOND, 32)), 32L, "cheat seed insertion");
+
+        StorageRingMenu menu = new StorageRingMenu(1, player.getInventory(), ringData.storageId(), true, true);
+        menu.clicked(StorageRingMenu.VAULT_SLOT_COUNT, 0, ClickType.QUICK_MOVE, player);
+
+        helper.assertTrue(player.getInventory().getItem(9).isEmpty(), "duplicate source stack should be deposited");
+        helper.assertValueEqual(savedData.vault().stats().itemCount(), 48L, "duplicate deposit should retain its real count");
+        helper.assertValueEqual(savedData.vault().stats().typeCount(), 1, "duplicate deposit must keep one variant");
+        helper.assertTrue(savedData.vault().verifyIntegrity().valid(), "duplicate cheat deposit must preserve vault integrity");
         helper.succeed();
     }
 
