@@ -85,6 +85,12 @@ public class StorageRingItem extends Item {
         RingData data = stack.get(ModDataComponents.RING_DATA.get());
         long itemCount = data == null ? 0L : data.itemCount();
         int typeCount = data == null ? 0 : data.typeCount();
+        String displayedItemCount = infiniteWithdrawal
+                ? StorageRingMenu.INFINITE_AMOUNT_DISPLAY
+                : Long.toString(itemCount);
+        String displayedTypeCount = infiniteWithdrawal
+                ? StorageRingMenu.INFINITE_AMOUNT_DISPLAY
+                : Integer.toString(typeCount);
         String roleKey = infiniteWithdrawal
                 ? "tooltip.dimensionalvault.role.cheat"
                 : data == null || data.master()
@@ -95,8 +101,8 @@ public class StorageRingItem extends Item {
                         ? ChatFormatting.RED
                         : data == null || data.master() ? ChatFormatting.GOLD : ChatFormatting.LIGHT_PURPLE
         ));
-        tooltip.add(Component.translatable("tooltip.dimensionalvault.count", itemCount).withStyle(ChatFormatting.AQUA));
-        tooltip.add(Component.translatable("tooltip.dimensionalvault.types", typeCount).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.dimensionalvault.count", displayedItemCount).withStyle(ChatFormatting.AQUA));
+        tooltip.add(Component.translatable("tooltip.dimensionalvault.types", displayedTypeCount).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.dimensionalvault.deposit").withStyle(ChatFormatting.DARK_GRAY));
         tooltip.add(Component.translatable("tooltip.dimensionalvault.withdraw").withStyle(ChatFormatting.DARK_GRAY));
         if (infiniteWithdrawal) {

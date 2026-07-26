@@ -39,6 +39,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     public static final int BUTTON_ACCESS = 2;
     public static final int BUTTON_DEPOSIT_ALL = 3;
     public static final String DISPLAY_AMOUNT_KEY = "dimensionalvault_display_amount";
+    public static final String INFINITE_AMOUNT_DISPLAY = "\u221E";
 
     private final SimpleContainer display = new SimpleContainer(VAULT_SLOT_COUNT);
     private final Inventory playerInventory;
@@ -96,6 +97,10 @@ public final class StorageRingMenu extends AbstractContainerMenu {
 
     public boolean canManage() {
         return canManage.get() != 0;
+    }
+
+    public boolean displaysInfiniteAmounts() {
+        return openedWithInfiniteWithdrawal;
     }
 
     public void setSearchQuery(String query, byte[] encodedClientMatches, ServerPlayer player) {
@@ -274,9 +279,12 @@ public final class StorageRingMenu extends AbstractContainerMenu {
                     view,
                     tag -> tag.putLong(DISPLAY_AMOUNT_KEY, entry.amount())
             );
+            String displayedAmount = openedWithInfiniteWithdrawal
+                    ? INFINITE_AMOUNT_DISPLAY
+                    : Long.toString(entry.amount());
             view.set(DataComponents.CUSTOM_NAME, Component.empty()
                     .append(entry.prototype().getHoverName())
-                    .append(Component.literal(" × " + entry.amount())));
+                    .append(Component.literal(" × " + displayedAmount)));
             display.setItem(slot, view);
         }
         broadcastChanges();

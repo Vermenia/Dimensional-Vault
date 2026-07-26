@@ -139,7 +139,10 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
             }
             int x = leftPos + menu.slots.get(index).x;
             int y = topPos + menu.slots.get(index).y;
-            graphics.renderItemDecorations(font, stack, x, y, compactAmount(amount));
+            String displayedAmount = menu.displaysInfiniteAmounts()
+                    ? StorageRingMenu.INFINITE_AMOUNT_DISPLAY
+                    : compactAmount(amount);
+            graphics.renderItemDecorations(font, stack, x, y, displayedAmount);
         }
     }
 
