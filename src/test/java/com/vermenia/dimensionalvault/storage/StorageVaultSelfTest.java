@@ -16,6 +16,7 @@ public final class StorageVaultSelfTest {
         paginatesInStableInsertionOrder();
         paginatesDeepAfterHeavyRemoval();
         filtersWithoutCopyingUnmatchedVariants();
+        supportsSequentialPipeSearch();
         preservesOldestVariantExtractionOrder();
         supportsCountsBeyondIntegerRange();
         enforcesExactTotalCapacity();
@@ -110,6 +111,20 @@ public final class StorageVaultSelfTest {
         );
         require(result.totalVariants() == 2, "filter must count all matching variants");
         require(result.variants().getFirst().variant().components().equals("named"), "filtered pages must preserve matching order");
+    }
+
+    private static void supportsSequentialPipeSearch() {
+        String[] filters = StorageSearch.tokens(" wood || haha | ");
+        require(filters.length == 2, "pipe search must ignore empty filters");
+        require(filters[0].equals("wood") && filters[1].equals("haha"), "pipe search must preserve filter order");
+        require(
+                StorageSearch.containsAllTokens("large wood haha", filters),
+                "text containing every pipe filter must match"
+        );
+        require(
+                !StorageSearch.containsAllTokens("wood", filters),
+                "text missing a later pipe filter must not match"
+        );
     }
 
     private static void enforcesExactTotalCapacity() {

@@ -46,7 +46,7 @@ public final class StorageSearch {
     }
 
     public static String[] tokens(String query) {
-        return Arrays.stream(normalize(query).split("\\s+"))
+        return Arrays.stream(normalize(query).split("[\\s|]+"))
                 .filter(token -> !token.isEmpty())
                 .toArray(String[]::new);
     }

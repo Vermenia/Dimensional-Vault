@@ -5,7 +5,7 @@
   "container.dimensionalvault.storage_ring": "Storage Ring",
   "container.dimensionalvault.cheat_storage_ring": "Cheat Storage Ring",
   "container.dimensionalvault.page": "Page %s / %s",
-  "container.dimensionalvault.search": "Search...",
+  "container.dimensionalvault.search": "Search... (use | to filter again)",
   "container.dimensionalvault.deposit_all": "Deposit All Inventory Items",
   "container.dimensionalvault.access.private": "Private",
   "container.dimensionalvault.access.public": "Public",

@@ -5,7 +5,7 @@
   "container.dimensionalvault.storage_ring": "存储戒指",
   "container.dimensionalvault.cheat_storage_ring": "作弊存储戒指",
   "container.dimensionalvault.page": "第 %s / %s 页",
-  "container.dimensionalvault.search": "搜索……",
+  "container.dimensionalvault.search": "搜索……（用 | 继续过滤）",
   "container.dimensionalvault.deposit_all": "存入背包全部物品",
   "container.dimensionalvault.access.private": "私有",
   "container.dimensionalvault.access.public": "公开",

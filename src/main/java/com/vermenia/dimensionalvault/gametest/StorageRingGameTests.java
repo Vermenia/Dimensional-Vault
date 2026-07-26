@@ -92,6 +92,43 @@ public final class StorageRingGameTests {
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void pipeSearchAppliesEveryFilter(GameTestHelper helper) {
+        String[] filters = StorageSearch.tokens(" 木头 || 哈哈 | ");
+        helper.assertValueEqual(filters.length, 2, "pipe search ignores empty filters");
+        helper.assertTrue(filters[0].equals("木头"), "first pipe filter");
+        helper.assertTrue(filters[1].equals("哈哈"), "second pipe filter");
+        helper.assertTrue(
+                StorageSearch.containsAllTokens("大木头嘻嘻哈哈", filters),
+                "text matching every pipe filter must remain visible"
+        );
+        helper.assertFalse(
+                StorageSearch.containsAllTokens("木头", filters),
+                "text missing a later pipe filter must be removed"
+        );
+
+        StorageVault vault = new StorageVault();
+        ItemStack fullyMatching = new ItemStack(Items.OAK_LOG);
+        fullyMatching.set(DataComponents.CUSTOM_NAME, Component.literal("大木头嘻嘻哈哈"));
+        ItemStack firstFilterOnly = new ItemStack(Items.OAK_LOG);
+        firstFilterOnly.set(DataComponents.CUSTOM_NAME, Component.literal("木头"));
+        vault.insert(fullyMatching);
+        vault.insert(firstFilterOnly);
+        StorageVault.SearchPage results = vault.search(
+                0,
+                45,
+                "木头|哈哈",
+                Item.TooltipContext.of(helper.getLevel()),
+                null
+        );
+        helper.assertValueEqual(results.matchCount(), 1, "pipe search intersection size");
+        helper.assertTrue(
+                results.entries().getFirst().prototype().getHoverName().getString().equals("大木头嘻嘻哈哈"),
+                "pipe search must retain only the item matching every filter"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
     public static void itemCapabilitySimulatesWithoutMutation(GameTestHelper helper) {
         ItemStack ring = ModItems.STORAGE_RING.get().getDefaultInstance();
         IItemHandler handler = ring.getCapability(Capabilities.ItemHandler.ITEM);
