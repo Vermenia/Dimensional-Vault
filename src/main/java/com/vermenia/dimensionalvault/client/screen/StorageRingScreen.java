@@ -127,8 +127,6 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
     }
 
     private void renderStoredAmounts(GuiGraphics graphics) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(0.0F, 0.0F, 400.0F);
         for (int index = 0; index < StorageRingMenu.VAULT_SLOT_COUNT; index++) {
             ItemStack stack = menu.slots.get(index).getItem();
             CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
@@ -143,7 +141,6 @@ public final class StorageRingScreen extends AbstractContainerScreen<StorageRing
             int y = topPos + menu.slots.get(index).y;
             graphics.renderItemDecorations(font, stack, x, y, compactAmount(amount));
         }
-        graphics.pose().popPose();
     }
 
     private static String compactAmount(long amount) {
