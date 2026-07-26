@@ -16,6 +16,12 @@ public final class ModItems {
             new net.minecraft.world.item.Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant()
     );
 
+    public static final DeferredItem<StorageRingItem> CHEAT_STORAGE_RING = ITEMS.registerItem(
+            "cheat_storage_ring",
+            properties -> new StorageRingItem(properties, true),
+            new net.minecraft.world.item.Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant()
+    );
+
     private ModItems() {
     }
 

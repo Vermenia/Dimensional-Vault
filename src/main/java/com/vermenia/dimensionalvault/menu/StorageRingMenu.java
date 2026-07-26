@@ -44,6 +44,7 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     private final Inventory playerInventory;
     private final UUID storageId;
     private final boolean openedWithMaster;
+    private final boolean openedWithInfiniteWithdrawal;
     private final DataSlot page = DataSlot.standalone();
     private final DataSlot pageCount = DataSlot.standalone();
     private final DataSlot accessMode = DataSlot.standalone();
@@ -54,14 +55,21 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     private long lastSearchTick = Long.MIN_VALUE;
 
     public StorageRingMenu(int containerId, Inventory inventory, RegistryFriendlyByteBuf buffer) {
-        this(containerId, inventory, buffer.readUUID(), buffer.readBoolean());
+        this(containerId, inventory, buffer.readUUID(), buffer.readBoolean(), buffer.readBoolean());
     }
 
-    public StorageRingMenu(int containerId, Inventory inventory, UUID storageId, boolean openedWithMaster) {
+    public StorageRingMenu(
+            int containerId,
+            Inventory inventory,
+            UUID storageId,
+            boolean openedWithMaster,
+            boolean openedWithInfiniteWithdrawal
+    ) {
         super(ModMenus.STORAGE_RING.get(), containerId);
         this.playerInventory = inventory;
         this.storageId = storageId;
         this.openedWithMaster = openedWithMaster;
+        this.openedWithInfiniteWithdrawal = openedWithInfiniteWithdrawal;
         pageCount.set(1);
         addVaultSlots();
         addPlayerSlots();
@@ -223,17 +231,23 @@ public final class StorageRingMenu extends AbstractContainerMenu {
         ItemStack prototype = visibleEntries.get(visibleSlot).prototype();
         VaultSavedData savedData = VaultSavedData.get(player.serverLevel(), storageId);
         long amount = Math.min(requestedAmount, prototype.getMaxStackSize());
-        ItemStack extracted = savedData.extract(prototype, amount);
+        boolean infiniteWithdrawal = openedWithInfiniteWithdrawal
+                && hasLinkedRing(player, savedData, false, true);
+        ItemStack extracted = infiniteWithdrawal
+                ? prototype.copyWithCount((int) amount)
+                : savedData.extract(prototype, amount);
         if (extracted.isEmpty()) {
             reloadPage();
             return ItemStack.EMPTY;
         }
         ItemStack result = extracted.copy();
         player.getInventory().add(extracted);
-        if (!extracted.isEmpty()) {
+        if (!infiniteWithdrawal && !extracted.isEmpty()) {
             savedData.insert(extracted);
         }
-        RingOperations.syncStats(player, storageId, savedData.vault().stats());
+        if (!infiniteWithdrawal) {
+            RingOperations.syncStats(player, storageId, savedData.vault().stats());
+        }
         reloadPage();
         return result;
     }
@@ -289,9 +303,24 @@ public final class StorageRingMenu extends AbstractContainerMenu {
     }
 
     private boolean hasLinkedRing(Player player, VaultSavedData savedData, boolean masterOnly) {
+        return hasLinkedRing(player, savedData, masterOnly, false);
+    }
+
+    private boolean hasLinkedRing(
+            Player player,
+            VaultSavedData savedData,
+            boolean masterOnly,
+            boolean infiniteWithdrawalOnly
+    ) {
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
-            RingData data = player.getInventory().getItem(slot).get(ModDataComponents.RING_DATA.get());
+            ItemStack ring = player.getInventory().getItem(slot);
+            RingData data = ring.get(ModDataComponents.RING_DATA.get());
             if (data == null || !data.storageId().equals(storageId) || masterOnly && !data.master()) {
+                continue;
+            }
+            if (infiniteWithdrawalOnly
+                    && (!(ring.getItem() instanceof StorageRingItem storageRing)
+                    || !storageRing.hasInfiniteWithdrawal())) {
                 continue;
             }
             if (savedData == null

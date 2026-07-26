@@ -6,6 +6,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.vermenia.dimensionalvault.DimensionalVault;
 import com.vermenia.dimensionalvault.item.StorageRingItem;
 import com.vermenia.dimensionalvault.registry.ModDataComponents;
+import com.vermenia.dimensionalvault.registry.ModItems;
 import com.vermenia.dimensionalvault.storage.RingData;
 import com.vermenia.dimensionalvault.storage.RingOperations;
 import com.vermenia.dimensionalvault.storage.StorageVault;
@@ -34,6 +35,8 @@ public final class VaultCommands {
         dispatcher.register(Commands.literal("dimensionalvault")
                 .then(Commands.literal("info").executes(VaultCommands::info))
                 .then(Commands.literal("copy").executes(VaultCommands::copy))
+                .then(Commands.literal("share")
+                        .then(Commands.argument("player", EntityArgument.player()).executes(VaultCommands::share)))
                 .then(Commands.literal("audit").executes(VaultCommands::audit))
                 .then(Commands.literal("migrate")
                         .then(Commands.literal("export").executes(VaultCommands::exportVault))
@@ -194,8 +197,7 @@ public final class VaultCommands {
                 isAdministrator(target),
                 VaultAccess.AccessMode.PUBLIC
         );
-        ItemStack childRing = target.ring().copyWithCount(1);
-        childRing.set(ModDataComponents.RING_DATA.get(), target.ringData().asChild());
+        ItemStack childRing = createChildRing(target.ringData());
         if (!target.player().getInventory().add(childRing)) {
             target.player().drop(childRing, false);
         }
@@ -204,6 +206,47 @@ public final class VaultCommands {
                 true
         );
         return 1;
+    }
+
+    private static int share(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandTarget target = target(context.getSource());
+        if (target == null) {
+            return 0;
+        }
+        if (!target.ringData().master()) {
+            context.getSource().sendFailure(Component.translatable("command.dimensionalvault.master_required"));
+            return 0;
+        }
+        if (!canManage(target)) {
+            context.getSource().sendFailure(Component.translatable("command.dimensionalvault.manage_denied"));
+            return 0;
+        }
+
+        ServerPlayer recipient = EntityArgument.getPlayer(context, "player");
+        target.savedData().setAccessMode(
+                target.player().getUUID(),
+                isAdministrator(target),
+                VaultAccess.AccessMode.PUBLIC
+        );
+        ItemStack childRing = createChildRing(target.ringData());
+        if (!recipient.getInventory().add(childRing)) {
+            recipient.drop(childRing, false);
+        }
+        recipient.displayClientMessage(Component.translatable(
+                "command.dimensionalvault.share_received",
+                target.player().getDisplayName()
+        ), false);
+        context.getSource().sendSuccess(() -> Component.translatable(
+                "command.dimensionalvault.share_success",
+                recipient.getDisplayName()
+        ), true);
+        return 1;
+    }
+
+    private static ItemStack createChildRing(RingData ringData) {
+        ItemStack childRing = ModItems.STORAGE_RING.get().getDefaultInstance();
+        childRing.set(ModDataComponents.RING_DATA.get(), ringData.asChild());
+        return childRing;
     }
 
     private static int info(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

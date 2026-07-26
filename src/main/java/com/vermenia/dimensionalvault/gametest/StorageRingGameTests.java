@@ -119,6 +119,24 @@ public final class StorageRingGameTests {
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void cheatRingCapabilityExtractsWithoutConsumingStorage(GameTestHelper helper) {
+        ItemStack ring = ModItems.CHEAT_STORAGE_RING.get().getDefaultInstance();
+        RingData ringData = RingData.create();
+        ring.set(ModDataComponents.RING_DATA.get(), ringData);
+        VaultSavedData savedData = VaultSavedData.get(helper.getLevel(), ringData.storageId());
+        helper.assertValueEqual(savedData.insert(new ItemStack(Items.DIAMOND, 32)), 32L, "cheat seed insertion");
+
+        IItemHandler handler = ring.getCapability(Capabilities.ItemHandler.ITEM);
+        helper.assertTrue(handler != null, "cheat ring item capability should be registered");
+        ItemStack firstExtraction = handler.extractItem(0, 8, false);
+        ItemStack secondExtraction = handler.extractItem(0, 8, false);
+        helper.assertValueEqual(firstExtraction.getCount(), 8, "first infinite extraction count");
+        helper.assertValueEqual(secondExtraction.getCount(), 8, "second infinite extraction count");
+        helper.assertValueEqual(savedData.vault().stats().itemCount(), 32L, "infinite extraction preserves storage");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
     public static void itemCapabilityRejectsOffThreadMutation(GameTestHelper helper) {
         ItemStack ring = ModItems.STORAGE_RING.get().getDefaultInstance();
         IItemHandler handler = ring.getCapability(Capabilities.ItemHandler.ITEM);

@@ -1,6 +1,7 @@
 package com.vermenia.dimensionalvault.capability;
 
 import com.vermenia.dimensionalvault.registry.ModDataComponents;
+import com.vermenia.dimensionalvault.item.StorageRingItem;
 import com.vermenia.dimensionalvault.storage.RingData;
 import com.vermenia.dimensionalvault.storage.RingOperations;
 import com.vermenia.dimensionalvault.storage.StorageVault;
@@ -73,6 +74,9 @@ public final class StorageRingItemHandler implements IItemHandler {
             return available;
         }
 
+        if (context.infiniteWithdrawal()) {
+            return available;
+        }
         ItemStack extracted = context.savedData().extract(available, amount);
         refreshRingStats(context);
         return extracted;
@@ -108,7 +112,9 @@ public final class StorageRingItemHandler implements IItemHandler {
         if (!ringData.master() && savedData.access().mode() != VaultAccess.AccessMode.PUBLIC) {
             return null;
         }
-        return new Context(ringData, savedData, savedData.vault());
+        boolean infiniteWithdrawal = ring.getItem() instanceof StorageRingItem storageRing
+                && storageRing.hasInfiniteWithdrawal();
+        return new Context(ringData, savedData, savedData.vault(), infiniteWithdrawal);
     }
 
     @Nullable
@@ -130,6 +136,11 @@ public final class StorageRingItemHandler implements IItemHandler {
         return remainder;
     }
 
-    private record Context(RingData ringData, VaultSavedData savedData, StorageVault vault) {
+    private record Context(
+            RingData ringData,
+            VaultSavedData savedData,
+            StorageVault vault,
+            boolean infiniteWithdrawal
+    ) {
     }
 }

@@ -12,7 +12,8 @@ public final class ModCapabilities {
         event.registerItem(
                 Capabilities.ItemHandler.ITEM,
                 (stack, ignoredContext) -> new StorageRingItemHandler(stack),
-                ModItems.STORAGE_RING.get()
+                ModItems.STORAGE_RING.get(),
+                ModItems.CHEAT_STORAGE_RING.get()
         );
     }
 }

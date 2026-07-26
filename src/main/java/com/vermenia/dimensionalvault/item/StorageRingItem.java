@@ -19,9 +19,20 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
-public final class StorageRingItem extends Item {
+public class StorageRingItem extends Item {
+    private final boolean infiniteWithdrawal;
+
     public StorageRingItem(Properties properties) {
+        this(properties, false);
+    }
+
+    public StorageRingItem(Properties properties, boolean infiniteWithdrawal) {
         super(properties);
+        this.infiniteWithdrawal = infiniteWithdrawal;
+    }
+
+    public boolean hasInfiniteWithdrawal() {
+        return infiniteWithdrawal;
     }
 
     @Override
@@ -53,13 +64,17 @@ public final class StorageRingItem extends Item {
                                 containerId,
                                 inventory,
                                 menuData.storageId(),
-                                menuData.master()
+                                menuData.master(),
+                                infiniteWithdrawal
                         ),
-                        Component.translatable("container.dimensionalvault.storage_ring")
+                        Component.translatable(infiniteWithdrawal
+                                ? "container.dimensionalvault.cheat_storage_ring"
+                                : "container.dimensionalvault.storage_ring")
                 ),
                 buffer -> {
                     buffer.writeUUID(menuData.storageId());
                     buffer.writeBoolean(menuData.master());
+                    buffer.writeBoolean(infiniteWithdrawal);
                 }
         );
         return InteractionResultHolder.success(ring);
@@ -70,16 +85,23 @@ public final class StorageRingItem extends Item {
         RingData data = stack.get(ModDataComponents.RING_DATA.get());
         long itemCount = data == null ? 0L : data.itemCount();
         int typeCount = data == null ? 0 : data.typeCount();
-        String roleKey = data == null || data.master()
-                ? "tooltip.dimensionalvault.role.master"
-                : "tooltip.dimensionalvault.role.child";
+        String roleKey = infiniteWithdrawal
+                ? "tooltip.dimensionalvault.role.cheat"
+                : data == null || data.master()
+                        ? "tooltip.dimensionalvault.role.master"
+                        : "tooltip.dimensionalvault.role.child";
         tooltip.add(Component.translatable(roleKey).withStyle(
-                data == null || data.master() ? ChatFormatting.GOLD : ChatFormatting.LIGHT_PURPLE
+                infiniteWithdrawal
+                        ? ChatFormatting.RED
+                        : data == null || data.master() ? ChatFormatting.GOLD : ChatFormatting.LIGHT_PURPLE
         ));
         tooltip.add(Component.translatable("tooltip.dimensionalvault.count", itemCount).withStyle(ChatFormatting.AQUA));
         tooltip.add(Component.translatable("tooltip.dimensionalvault.types", typeCount).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.dimensionalvault.deposit").withStyle(ChatFormatting.DARK_GRAY));
         tooltip.add(Component.translatable("tooltip.dimensionalvault.withdraw").withStyle(ChatFormatting.DARK_GRAY));
+        if (infiniteWithdrawal) {
+            tooltip.add(Component.translatable("tooltip.dimensionalvault.infinite").withStyle(ChatFormatting.RED));
+        }
         tooltip.add(Component.translatable("tooltip.dimensionalvault.automation").withStyle(ChatFormatting.DARK_GRAY));
     }
 

@@ -33,7 +33,10 @@ public final class DimensionalVault {
                     .title(Component.translatable("itemGroup.dimensionalvault"))
                     .withTabsBefore(CreativeModeTabs.TOOLS_AND_UTILITIES)
                     .icon(() -> ModItems.STORAGE_RING.get().getDefaultInstance())
-                    .displayItems((parameters, output) -> output.accept(ModItems.STORAGE_RING.get()))
+                    .displayItems((parameters, output) -> {
+                        output.accept(ModItems.STORAGE_RING.get());
+                        output.accept(ModItems.CHEAT_STORAGE_RING.get());
+                    })
                     .build()
     );
 
